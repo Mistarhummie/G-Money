@@ -24,7 +24,7 @@ export function LocalDuel({ name, stages }: { name: string; stages: Stage[] }) {
     <div className="flex flex-col gap-4">
       <GameFrame
         aspect={aspectOf("duel")}
-        help={<HowToPlay game="duel" name={name} stages={stages} pvp="race" autoOpen={false} />}
+        help={<HowToPlay game="duel" name={name} stages={stages} pvp="live" autoOpen={false} />}
         toolbar={
           <div className="flex justify-between text-sm text-white/80">
             <span>Round {round.n}</span>

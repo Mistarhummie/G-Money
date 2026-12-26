@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  canShoot, computerFires, encodeInput, GUN_R, H, LIVES, MATCH_TICKS, newDuel, step, TICK_MS, W, type DuelEvent, type DuelState, type Gun,
+  canShoot, computerFires, encodeInput, encodeLiveLog, GUN_R, H, LIVES, MATCH_TICKS, newDuel, step, TICK_MS, W, type DuelEvent, type DuelState, type Gun,
 } from "@/lib/games/arcade/duel";
 import type { GameComponentProps } from "@/lib/games/arcade/types";
 import { drawSparks, sparks, toWorld, useCanvasLoop, useFixedStep, type Spark } from "./fx/canvas";
 import { useGameFx } from "./fx/GameFx";
 import { prefersReducedMotion, vibrate } from "./fx/motion";
+import type { DuelLink, LinkState } from "./duel/link";
 import { useReportProgress } from "./useProgress";
 
 /** A tap this many ticks before the pistol has reloaded still fires, as soon as it can. */
@@ -17,7 +18,9 @@ const COLORS = [
   { main: "#f43f5e", light: "#fecdd3", dark: "#9f1239", name: "Red" },
 ] as const;
 
-type Mode = "computer" | "local";
+type Mode = "computer" | "local" | "online";
+/** Waiting longer than this for the other phone shows "Waiting for…". */
+const STALL_NOTICE_MS = 450;
 type View = { lives: [number, number]; hits: number; over: boolean; winner: 0 | 1 | null; ticks: number };
 
 /** Against the computer: the staged game the server checks. */
@@ -28,6 +31,7 @@ export default function DuelGame(props: GameComponentProps) {
 /**
  * The arena. "computer": you are blue, tap anywhere to fire. "local": two people on one phone, red
  * taps the top half and blue the bottom half (on a keyboard, Q fires red and P fires blue).
+ * "online": each player on their own phone, kept in step by `link`; tap anywhere to fire.
  */
 export function DuelArena({
   mode,
@@ -37,8 +41,26 @@ export function DuelArena({
   onProgress,
   timeUp,
   onLocalEnd,
-}: Partial<GameComponentProps> & { mode: Mode; seed: number; stage: number; onLocalEnd?: (winner: 0 | 1 | null) => void }) {
+  link,
+  linkState,
+  names,
+  onOnlineEnd,
+}: Partial<GameComponentProps> & {
+  mode: Mode;
+  seed: number;
+  stage: number;
+  onLocalEnd?: (winner: 0 | 1 | null) => void;
+  link?: DuelLink;
+  linkState?: LinkState;
+  names?: [string, string];
+  onOnlineEnd?: (log: string, winner: 0 | 1 | null) => void;
+}) {
   const local = mode === "local";
+  const online = mode === "online" && !!link;
+  /** The side this screen's player controls (null: two players on one screen). */
+  const me: 0 | 1 | null = local ? null : online ? link!.side : 0;
+  const [waiting, setWaiting] = useState(false);
+  const lastAdvance = useRef(0);
   const fx = useGameFx();
   const [preview] = useState(() => newDuel(seed, stage));
   const game = useRef<DuelState>(preview);
@@ -50,14 +72,18 @@ export function DuelArena({
   useReportProgress(onProgress, started && !local, view.hits * 100, `${LIVES - view.lives[1]} hits, ${view.lives[0]} lives`);
 
   const shots = useRef<number[]>([]);
+  /** Online: the ticks this player's taps fire on. */
+  const mineAt = useRef(new Set<number>());
   const wants = useRef<[number, number]>([-1, -1]);
   const finished = useRef(false);
   const finishRef = useRef(onFinish);
   const localEndRef = useRef(onLocalEnd);
+  const onlineEndRef = useRef(onOnlineEnd);
   const fxRef = useRef(fx);
   useEffect(() => {
     finishRef.current = onFinish;
     localEndRef.current = onLocalEnd;
+    onlineEndRef.current = onOnlineEnd;
     fxRef.current = fx;
   });
   const boxRef = useRef<HTMLDivElement>(null);
@@ -76,7 +102,11 @@ export function DuelArena({
     setOver(true);
     const s = game.current;
     if (local) localEndRef.current?.(s.winner);
-    else finishRef.current?.(encodeInput(shots.current, s.ticks));
+    else if (online) {
+      const l = link!;
+      const both: [number[], number[]] = l.side === 0 ? [l.mine, l.opp] : [l.opp, l.mine];
+      onlineEndRef.current?.(encodeLiveLog(both, s.ticks), s.winner);
+    } else finishRef.current?.(encodeInput(shots.current, s.ticks));
   }
   useEffect(() => {
     if (timeUp) finish();
@@ -94,13 +124,13 @@ export function DuelArena({
         v.hurt[e.side] = now;
         v.shake = now;
         if (!calm) v.sparks.push(...sparks(e.x, e.y, now, COLORS[e.side].main, 22, 220, 650), ...sparks(e.x, e.y, now, "#ffffff", 8, 140, 300));
-        vibrate(e.side === 0 || local ? [20, 40, 30] : 12);
+        vibrate(e.side === me || local ? [20, 40, 30] : 12);
         const s = game.current;
         const left = s.guns[e.side].lives;
         const f = fxRef.current;
         if (left > 0) {
           if (local) f.pop(`${COLORS[e.side === 0 ? 1 : 0].name} hits!`, { tone: "info", emoji: "💥", sub: `${COLORS[e.side].name}: ${left} ${left === 1 ? "life" : "lives"} left`, ms: 900 });
-          else if (e.side === 1) f.pop("Hit!", { tone: "good", emoji: "💥", sub: `${left} to go`, ms: 800 });
+          else if (e.side !== me) f.pop("Hit!", { tone: "good", emoji: "💥", sub: `${left} to go`, ms: 800 });
           else f.pop("You're hit", { tone: "bad", emoji: "🩸", sub: `${left} ${left === 1 ? "life" : "lives"} left`, ms: 900 });
         }
       } else if (e.type === "wall" && !calm) {
@@ -113,8 +143,28 @@ export function DuelArena({
     const s = game.current;
     if (finished.current) return false;
     const t = s.ticks + 1;
-    const fire0 = wants.current[0] >= t - TAP_BUFFER && wants.current[0] >= 0;
-    const fire1 = local ? wants.current[1] >= t - TAP_BUFFER && wants.current[1] >= 0 : computerFires(s);
+    let fire0: boolean;
+    let fire1: boolean;
+    if (online) {
+      // Lockstep: only move on once the other phone has decided this tick.
+      const l = link!;
+      l.confirm(s.ticks + l.delay - 1);
+      const nowMs = performance.now();
+      if (l.oppConfirmed < t) {
+        if (!lastAdvance.current) lastAdvance.current = nowMs;
+        if (nowMs - lastAdvance.current > STALL_NOTICE_MS && !waiting) setWaiting(true);
+        return true;
+      }
+      lastAdvance.current = nowMs;
+      if (waiting) setWaiting(false);
+      const mine = mineAt.current.has(t);
+      const theirs = l.oppSet.has(t);
+      fire0 = l.side === 0 ? mine : theirs;
+      fire1 = l.side === 0 ? theirs : mine;
+    } else {
+      fire0 = wants.current[0] >= t - TAP_BUFFER && wants.current[0] >= 0;
+      fire1 = local ? wants.current[1] >= t - TAP_BUFFER && wants.current[1] >= 0 : computerFires(s);
+    }
     const events = step(s, fire0, fire1);
     for (const e of events) {
       if (e.type !== "shot") continue;
@@ -138,7 +188,7 @@ export function DuelArena({
       else if (local) {
         f.pop(`${COLORS[s.winner].name} wins!`, { tone: "great", emoji: "🏆" });
         f.confetti(90);
-      } else if (s.winner === 0) {
+      } else if (s.winner === me) {
         f.pop("You win the duel!", { tone: "great", emoji: "🏆" });
         f.confetti(90);
       } else f.pop("Shot down", { tone: "bad", emoji: "💀" });
@@ -147,6 +197,14 @@ export function DuelArena({
     }
     return true;
   });
+
+  // Online: the 3-2-1 starts by itself once the other phone is connected.
+  const oppReady = !!linkState?.oppReady;
+  useEffect(() => {
+    if (!online || !oppReady || started || countdown !== null) return;
+    const id = setTimeout(() => setCountdown(3), 0);
+    return () => clearTimeout(id);
+  }, [online, oppReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The 3-2-1 before a two-player duel.
   useEffect(() => {
@@ -252,6 +310,11 @@ export function DuelArena({
 
   function press(side: 0 | 1) {
     if (over) return;
+    if (online) {
+      if (!started) return;
+      mineAt.current.add(link!.trigger(game.current.ticks));
+      return;
+    }
     if (!started) {
       if (local) {
         if (countdown === null) setCountdown(3);
@@ -263,7 +326,7 @@ export function DuelArena({
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
     const p = toWorld(e, e.currentTarget, W);
-    press(local && p.y < H / 2 ? 1 : 0);
+    press(local && p.y < H / 2 ? 1 : (me ?? 0));
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -272,13 +335,15 @@ export function DuelArena({
       if (local && k === "q") press(1);
       else if (local ? k === "p" : k === " " || k === "enter") {
         e.preventDefault();
-        press(0);
+        press(me ?? 0);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const label = (side: 0 | 1) =>
+    local ? COLORS[side].name : online ? (side === me ? `You (${COLORS[side].name.toLowerCase()})` : (names?.[side] ?? COLORS[side].name)) : side === 0 ? "You" : "Computer";
   const secondsLeft = Math.max(0, Math.ceil(((MATCH_TICKS - view.ticks) * TICK_MS) / 1000));
   const hearts = (n: number, side: 0 | 1) => (
     <span className="tracking-tight" aria-label={`${n} lives`} style={{ color: COLORS[side].main }}>
@@ -291,13 +356,13 @@ export function DuelArena({
     <div className="flex select-none flex-col gap-3">
       <div className="flex items-center justify-between gap-2 text-sm text-white/80">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" /> {local ? "Blue" : "You"} {hearts(view.lives[0], 0)}
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" /> {label(0)} {hearts(view.lives[0], 0)}
         </span>
         <span className="font-mono text-xs text-white/50">
           {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
         </span>
         <span className="flex items-center gap-1.5">
-          {hearts(view.lives[1], 1)} {local ? "Red" : "Computer"} <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-500" />
+          {hearts(view.lives[1], 1)} {label(1)} <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-500" />
         </span>
       </div>
       <div
@@ -308,7 +373,20 @@ export function DuelArena({
         <div ref={boxRef} className="absolute inset-0">
           <canvas ref={canvasRef} className="block h-full w-full" role="img" aria-label="Duel arena with a blue pistol and a red pistol" />
         </div>
-        {!started && !over && countdown === null && (
+        {online && !started && !over && countdown === null && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50 p-6 text-center text-white/90">
+            <p className="animate-pulse text-xl font-bold">Connecting to {names?.[me === 0 ? 1 : 0] ?? "your opponent"}…</p>
+            <p className="text-sm">
+              You are the <strong style={{ color: COLORS[me ?? 0].main }}>{COLORS[me ?? 0].name.toLowerCase()}</strong> pistol. Tap anywhere to shoot.
+            </p>
+          </div>
+        )}
+        {online && started && waiting && !over && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 flex justify-center">
+            <span className="rounded-full bg-black/70 px-3 py-1 text-sm text-white/90">Waiting for {names?.[me === 0 ? 1 : 0] ?? "opponent"}…</span>
+          </div>
+        )}
+        {!online && !started && !over && countdown === null && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 p-6 text-center text-white/90">
             {local ? (
               <>
@@ -335,7 +413,7 @@ export function DuelArena({
           </div>
         )}
       </div>
-      {!local && (
+      {mode === "computer" && (
         <div className="flex justify-between text-sm text-white/60">
           <span>Tap the arena (or press space) to shoot</span>
           <button type="button" className="underline" onClick={finish} disabled={over}>

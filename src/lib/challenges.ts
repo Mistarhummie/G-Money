@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizz
 import type { Db } from "@/db";
 import { challenges, gameSessions, users, type Challenge, type GameSession, type User } from "@/db/schema";
 import { config } from "./config";
+import { LIVE_GONE_MS, LIVE_LIMIT_MS, LIVE_SUBMIT_WAIT_MS } from "./live-rules";
 import { UserError } from "./errors";
 import { ARCADE, ARCADE_KEYS, isArcadeKey, type ArcadeGame } from "./games/arcade";
 import type { ArcadeKey } from "./games/arcade/types";
@@ -55,7 +56,149 @@ async function checkFunds(db: Exec, user: User, stakeKes: number) {
   }
 }
 
-export const kindOf = (game: ArcadeGame) => (game.pvp ? "turns" : "race");
+export const kindOf = (game: ArcadeGame): "turns" | "race" | "live" => (game.live ? "live" : game.pvp ? "turns" : "race");
+
+// ---------------------------------------------------------------- live matches (phone against phone)
+
+/**
+ * Live matches (Pistol Duel) are played in real time between the two phones, mostly over a direct
+ * WebRTC connection. The server only introduces the phones (their connection offers), relays the
+ * players' inputs when a direct connection can't be made, and settles the result: each phone hands in
+ * the whole match and the server replays it. Everything live is kept in `progress` under these keys,
+ * one per side: rtc0/rtc1 (connection offer and answer), in0/in1 (score = ticks confirmed, detail =
+ * trigger ticks), seen0/seen1 (last time that phone checked in), and sub (first hand-in).
+ */
+const MAX_SIGNAL = 10_000;
+const MAX_TRIGGERS = 8_000;
+
+export type LiveSync = {
+  status: Challenge["status"];
+  mySide: 0 | 1;
+  /** Side 0's connection offer and side 1's answer. */
+  rtc: [string | null, string | null];
+  /** How far this phone's own inputs on the server go (-1: none yet). */
+  myConfirmed: number;
+  /** The other phone's inputs as relayed through the server. */
+  opp: { c: number; t: string; at: number } | null;
+  /** When the other phone last checked in. */
+  oppSeenAt: number | null;
+  /** Each side has handed in its copy of the match. */
+  submitted: [boolean, boolean];
+  serverNow: number;
+};
+
+function liveSyncOf(c: Challenge, side: 0 | 1, now: Date): LiveSync {
+  const p = c.progress ?? {};
+  const other = side === 0 ? 1 : 0;
+  const input = p[`in${other}`];
+  const moves = c.moves ?? [];
+  return {
+    status: c.status,
+    mySide: side,
+    myConfirmed: p[`in${side}`]?.score ?? -1,
+    rtc: [p.rtc0?.detail ?? null, p.rtc1?.detail ?? null],
+    opp: input ? { c: input.score, t: input.detail ?? "", at: input.at } : null,
+    oppSeenAt: p[`seen${other}`]?.at ?? null,
+    submitted: [!!moves[0], !!moves[1]],
+    serverNow: now.getTime(),
+  };
+}
+
+/**
+ * A phone in a live match checks in: optionally posts its connection offer (or answer) and its inputs,
+ * and gets back the other phone's. One small update, so phones can call it several times a second.
+ */
+export async function liveSync(
+  db: Db,
+  user: User,
+  id: string,
+  input: { rtc?: unknown; c?: unknown; t?: unknown },
+  now = new Date(),
+): Promise<LiveSync> {
+  const [row] = await db.select().from(challenges).where(eq(challenges.id, id));
+  if (!row || row.kind !== "live") throw new UserError("Match not found");
+  const side = sideOf(row, user.id);
+  if (side === null) throw new UserError("You are not playing in this match");
+  if (row.status !== "active") return liveSyncOf(row, side, now);
+  const patch: Record<string, { score: number; detail?: string; at: number }> = { [`seen${side}`]: { score: 0, at: now.getTime() } };
+  if (input.rtc !== undefined) {
+    if (typeof input.rtc !== "string" || input.rtc.length > MAX_SIGNAL) throw new UserError("Bad connection offer");
+    patch[`rtc${side}`] = { score: 0, detail: input.rtc, at: now.getTime() };
+  }
+  if (input.c !== undefined) {
+    const confirmed = Number(input.c);
+    const t = typeof input.t === "string" ? input.t : "";
+    if (!Number.isInteger(confirmed) || confirmed < 0 || confirmed > 1_000_000) throw new UserError("Bad input");
+    if (t.length > MAX_TRIGGERS || !/^(\d{1,6}(,\d{1,6})*)?$/.test(t)) throw new UserError("Bad input");
+    patch[`in${side}`] = { score: confirmed, detail: t, at: now.getTime() };
+  }
+  const [updated] = await db
+    .update(challenges)
+    .set({ progress: sql`${challenges.progress} || ${JSON.stringify(patch)}::jsonb` })
+    .where(and(eq(challenges.id, id), eq(challenges.status, "active")))
+    .returning();
+  return liveSyncOf(updated ?? row, side, now);
+}
+
+/** Decides a live match from the copies handed in. `final`: stop waiting for the second copy. */
+async function settleLive(tx: Exec, c: Challenge, now: Date, final: boolean): Promise<Challenge> {
+  const rules = ARCADE[c.game].live!;
+  const seed = Number(c.seed);
+  const [a, b] = [c.moves[0] || "", c.moves[1] || ""];
+  if (a && b) {
+    if (a !== b) return finish(tx, c, null, "The two phones didn't agree on the match, so it's a draw", now);
+    const st = rules.replay(seed, a);
+    if (!st) return finish(tx, c, null, "Match couldn't be checked", now);
+    return finish(tx, c, st.over ? st.winner : null, st.over ? (st.winner === null ? "Time up, lives level" : st.detail ?? "Duel won") : "Connection lost, unfinished", now);
+  }
+  if (!final) return c;
+  const only = a || b;
+  if (!only) return finish(tx, c, null, "Nobody finished", now);
+  const st = rules.replay(seed, only);
+  if (!st || !st.over) return finish(tx, c, null, "Connection lost, unfinished", now);
+  return finish(tx, c, st.winner, "The other phone didn't report back", now);
+}
+
+/** A phone hands in the whole live match once it ends (or once the connection is lost). */
+export async function submitLive(db: Db, user: User, id: string, log: string, now = new Date()): Promise<Challenge> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(challenges).where(eq(challenges.id, id)).for("update");
+    if (!row || row.kind !== "live") throw new UserError("Match not found");
+    const c = await applyClock(tx, row, now);
+    if (c.status !== "active") return c;
+    const side = sideOf(c, user.id);
+    if (side === null) throw new UserError("You are not playing in this match");
+    const rules = ARCADE[c.game].live!;
+    if (typeof log !== "string" || log.length > rules.maxLogLength) throw new UserError("Bad match log");
+    const st = rules.replay(Number(c.seed), log);
+    if (!st) throw new UserError("Bad match log");
+    const startedAt = c.lastMoveAt?.getTime() ?? c.createdAt.getTime();
+    if (st.ticks * rules.tickMs > now.getTime() - startedAt + 5000) throw new UserError("Match played faster than real time");
+    const moves = [c.moves[0] || "", c.moves[1] || ""];
+    if (moves[side]) return c;
+    moves[side] = log;
+    const progress = c.progress?.sub ? c.progress : { ...c.progress, sub: { score: side, at: now.getTime() } };
+    const [updated] = await tx.update(challenges).set({ moves, progress }).where(eq(challenges.id, c.id)).returning();
+    return settleLive(tx, updated, now, false);
+  });
+}
+
+/** The other phone has gone quiet in a live match: whoever is still here takes the win. */
+export async function claimLive(db: Db, user: User, id: string, now = new Date()): Promise<Challenge> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(challenges).where(eq(challenges.id, id)).for("update");
+    if (!row || row.kind !== "live") throw new UserError("Match not found");
+    const c = await applyClock(tx, row, now);
+    if (c.status !== "active") return c;
+    const side = sideOf(c, user.id);
+    if (side === null) throw new UserError("You are not playing in this match");
+    const other = side === 0 ? 1 : 0;
+    if (c.moves[other]) throw new UserError("Your opponent already handed in the match");
+    const seen = c.progress?.[`seen${other}`]?.at ?? c.lastMoveAt?.getTime() ?? 0;
+    if (now.getTime() - seen < LIVE_GONE_MS) throw new UserError("Your opponent is still connected");
+    return finish(tx, c, side, "Opponent left the match", now);
+  });
+}
 
 export const isQuick = (c: Pick<Challenge, "progress">) => !!c.progress?.[QUICK_KEY];
 
@@ -301,12 +444,13 @@ export async function liveActivity(db: Db, games: readonly ArcadeKey[] = ARCADE_
   const waitingSince = new Date(now.getTime() - WAITING_STALE_MS);
   const turnsSince = new Date(now.getTime() - TURNS_LIVE_MS);
   const raceSince = new Date(now.getTime() - RACE_LIVE_MS);
+  const liveSince = new Date(now.getTime() - LIVE_LIMIT_MS);
   const rows = await db
     .select({
       game: challenges.game,
       stage: challenges.stage,
       waiting: sql<number>`count(distinct ${challenges.createdBy}) filter (where ${challenges.status} = 'open' and ${challenges.invitedUserId} is null and ${challenges.lastMoveAt} >= ${waitingSince})::int`,
-      playing: sql<number>`count(*) filter (where ${challenges.status} = 'active' and ((${challenges.kind} = 'turns' and ${challenges.lastMoveAt} >= ${turnsSince}) or (${challenges.kind} = 'race' and ${challenges.lastMoveAt} >= ${raceSince})))::int`,
+      playing: sql<number>`count(*) filter (where ${challenges.status} = 'active' and ((${challenges.kind} = 'turns' and ${challenges.lastMoveAt} >= ${turnsSince}) or (${challenges.kind} = 'race' and ${challenges.lastMoveAt} >= ${raceSince}) or (${challenges.kind} = 'live' and ${challenges.lastMoveAt} >= ${liveSince})))::int`,
     })
     .from(challenges)
     .where(and(inArray(challenges.game, [...games]), inArray(challenges.status, ["open", "active"]), gte(challenges.lastMoveAt, raceSince)))
@@ -409,6 +553,11 @@ async function applyClock(tx: Exec, c: Challenge, now: Date): Promise<Challenge>
     if (now.getTime() - c.lastMoveAt.getTime() <= c.moveSeconds * 1000) return c;
     const loser = c.turn as 0 | 1;
     return finish(tx, c, loser === 0 ? 1 : 0, "Ran out of time", now);
+  }
+  if (c.kind === "live") {
+    const sub = c.progress?.sub;
+    if (sub) return now.getTime() - sub.at > LIVE_SUBMIT_WAIT_MS ? settleLive(tx, c, now, true) : c;
+    return now.getTime() - c.lastMoveAt.getTime() > LIVE_LIMIT_MS ? settleLive(tx, c, now, true) : c;
   }
   if (now.getTime() - c.lastMoveAt.getTime() <= RACE_WINDOW_MS) return c;
   return settleRace(tx, c, now, true);
@@ -557,7 +706,7 @@ export async function playerNames(db: Exec, c: Challenge): Promise<[string, stri
 export type ChallengeView = {
   id: string;
   game: string;
-  kind: "turns" | "race";
+  kind: "turns" | "race" | "live";
   stage: number;
   seed: number;
   status: Challenge["status"];
@@ -626,15 +775,15 @@ export async function challengeView(db: Db, c: Challenge, viewer: User | null, n
   });
   const deadline =
     c.status === "active" && c.lastMoveAt
-      ? c.lastMoveAt.getTime() + (c.kind === "turns" ? c.moveSeconds * 1000 : RACE_WINDOW_MS)
+      ? c.lastMoveAt.getTime() + (c.kind === "turns" ? c.moveSeconds * 1000 : c.kind === "live" ? LIVE_LIMIT_MS : RACE_WINDOW_MS)
       : null;
   return {
     id: c.id,
     game: c.game,
     kind: c.kind,
     stage: c.stage,
-    // A race board is only handed out when the round starts, so nobody can practise it first.
-    seed: c.kind === "turns" ? Number(c.seed) : 0,
+    // A race board is only handed out when the round starts; a live duel's only to its two players.
+    seed: c.kind === "turns" || (c.kind === "live" && mySide !== null) ? Number(c.seed) : 0,
     status: c.status,
     moves: c.moves,
     turn: c.turn as 0 | 1,
@@ -655,7 +804,7 @@ export async function challengeView(db: Db, c: Challenge, viewer: User | null, n
     serverNow: now.getTime(),
     createdAt: c.createdAt.getTime(),
     startedAt:
-      c.status === "active" && c.lastMoveAt && (c.kind === "race" || c.moves.length === 0) ? c.lastMoveAt.getTime() : null,
+      c.status === "active" && c.lastMoveAt && (c.kind === "race" || (c.kind === "turns" && c.moves.length === 0)) ? c.lastMoveAt.getTime() : null,
     stakeKes: c.stakeKes,
     prizeKes: c.stakeKes > 0 ? prizeFor(c.stakeKes) : 0,
   };

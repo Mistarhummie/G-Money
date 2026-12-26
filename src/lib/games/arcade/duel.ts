@@ -1,5 +1,5 @@
 import { mulberry32 } from "./rng";
-import { invalid, type ArcadeGame } from "./types";
+import { invalid, type ArcadeGame, type LiveRules } from "./types";
 
 /**
  * Pistol Duel. Two pistols float in an arena, slowly spinning. Tap to fire: the bullet flies out of
@@ -298,6 +298,20 @@ export function replay(seed: number, stage: number, shots: number[], end: number
   return s;
 }
 
+const liveRules: LiveRules = {
+  maxLogLength: 12_000,
+  tickMs: TICK_MS,
+  replay(seed, raw) {
+    const log = parseLiveLog(raw);
+    if (!log) return null;
+    const s = replayLive(seed, log);
+    if (!s) return null;
+    const [a, b] = s.guns;
+    const detail = !s.over ? "Unfinished" : s.ticks >= MATCH_TICKS ? "Time up" : `${a.hits}–${b.hits}`;
+    return { turn: 0, over: s.over, winner: s.winner, detail, ticks: s.ticks };
+  },
+};
+
 export const duel: ArcadeGame = {
   key: "duel",
   name: "Pistol Duel",
@@ -309,6 +323,7 @@ export const duel: ArcadeGame = {
   scoreLabel: "points",
   stages: STAGES.map(({ name, goal }) => ({ name, goal })),
   timeLimitMs: MAX_MS,
+  live: liveRules,
   verify({ seed, stage, input, elapsedMs }) {
     if (input.length > 8_000) return invalid("Input too long");
     const parsed = parseInput(input);
@@ -328,3 +343,59 @@ export const duel: ArcadeGame = {
     };
   },
 };
+
+// ---------------------------------------------------------------- live duels, phone against phone
+
+/**
+ * Online duels run the same simulation on both phones in lockstep: each phone sends the ticks its
+ * player pulled the trigger on, a few ticks ahead, and neither phone moves on until it has the other's
+ * triggers for the next tick. At the end both phones hand in the whole match as
+ * "<side 0 triggers>|<side 1 triggers>|end:<tick>", and the server replays it.
+ */
+export const LIVE_STAGE = 1;
+export const LIVE_MAX_LOG = 12_000;
+
+export type LiveLog = { triggers: [number[], number[]]; end: number };
+
+function parseTicks(body: string, end: number): number[] | null {
+  if (!body) return [];
+  const out: number[] = [];
+  let last = 0;
+  for (const p of body.split(",")) {
+    if (!/^\d{1,6}$/.test(p)) return null;
+    const t = Number(p);
+    if (t <= last || t > end) return null;
+    last = t;
+    out.push(t);
+  }
+  return out;
+}
+
+export function parseLiveLog(log: string): LiveLog | null {
+  if (log.length > LIVE_MAX_LOG) return null;
+  const parts = log.split("|");
+  if (parts.length !== 3) return null;
+  const m = /^end:(\d{1,6})$/.exec(parts[2]);
+  if (!m) return null;
+  const end = Number(m[1]);
+  if (end > MATCH_TICKS) return null;
+  const a = parseTicks(parts[0], end);
+  const b = parseTicks(parts[1], end);
+  if (!a || !b) return null;
+  return { triggers: [a, b], end };
+}
+
+export const encodeLiveLog = (triggers: [number[], number[]], end: number) =>
+  `${triggers[0].filter((t) => t <= end).join(",")}|${triggers[1].filter((t) => t <= end).join(",")}|end:${end}`;
+
+/** Replays a live duel from both players' triggers. A trigger pulled while reloading does nothing. */
+export function replayLive(seed: number, log: LiveLog): DuelState | null {
+  const s = newDuel(seed, LIVE_STAGE);
+  const [a, b] = log.triggers.map((list) => new Set(list));
+  while (s.ticks < log.end) {
+    if (s.over) return null;
+    const t = s.ticks + 1;
+    step(s, a.has(t), b.has(t));
+  }
+  return s;
+}
