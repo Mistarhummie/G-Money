@@ -9,20 +9,18 @@ import { aspectOf } from "@/components/games/registry";
 import type { ChallengeView } from "@/lib/challenges";
 import { LIVE_GONE_MS, LIVE_LIMIT_MS } from "@/lib/live-rules";
 import { LIVE_STAGE } from "@/lib/games/arcade/duel";
-import type { ArcadeKey, Stage } from "@/lib/games/arcade/types";
+import type { ArcadeKey } from "@/lib/games/arcade/types";
 
 /** A live duel between two phones: connects them, plays the duel and hands in the result. */
 export function LiveDuel({
   view,
   game,
   name,
-  stages,
   onView,
 }: {
   view: ChallengeView;
   game: ArcadeKey;
   name: string;
-  stages: Stage[];
   onView: (v: ChallengeView) => void;
 }) {
   const playing = view.status === "active" && view.mySide !== null;
@@ -96,7 +94,7 @@ export function LiveDuel({
     <div className="flex flex-col gap-3">
       <GameFrame
         aspect={aspectOf(game)}
-        help={<HowToPlay game={game} name={name} stages={stages} pvp="live" autoOpen={false} />}
+        help={<HowToPlay game={game} name={name} pvp="live" autoOpen={false} />}
         toolbar={
           <div className="flex items-center justify-between text-xs text-white/60">
             <span className="flex items-center gap-1.5">

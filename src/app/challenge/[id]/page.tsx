@@ -29,7 +29,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ id: 
             ? "A live duel, each on your own phone. Keep this page open: the duel starts by itself once both phones are connected."
             : view.kind === "turns"
             ? "Take turns on the same board. You have 2 minutes for each move, or you lose."
-            : `Both players get the same board on stage ${view.stage} (${game.stages[view.stage - 1]?.name}). One go each, within an hour of the match starting. The better result wins.`}
+            : "Both players get exactly the same game. One go each, within an hour of the match starting. The higher score wins."}
         </p>
       </div>
       {user ? (
@@ -38,7 +38,6 @@ export default async function ChallengePage({ params }: { params: Promise<{ id: 
           initial={view}
           game={game.key}
           name={game.name}
-          stages={game.stages}
           ranking={game.ranking}
           scoreLabel={game.scoreLabel}
           kind={game.kind}

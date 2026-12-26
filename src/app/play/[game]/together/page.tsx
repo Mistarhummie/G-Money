@@ -19,7 +19,7 @@ export default async function TogetherPage({ params }: { params: Promise<{ game:
           times loses.
         </p>
       </div>
-      <LocalDuel name={g.name} stages={g.stages} />
+      <LocalDuel name={g.name} />
     </div>
   );
 }

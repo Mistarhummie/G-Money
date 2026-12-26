@@ -5,12 +5,11 @@ import { DuelArena } from "@/components/games/DuelGame";
 import { GameFrame } from "@/components/games/fx/GameFx";
 import { HowToPlay } from "@/components/games/guide/HowToPlay";
 import { aspectOf } from "@/components/games/registry";
-import type { Stage } from "@/lib/games/arcade/types";
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 /** A two-player duel on one screen, with a running score across rematches. */
-export function LocalDuel({ name, stages }: { name: string; stages: Stage[] }) {
+export function LocalDuel({ name }: { name: string }) {
   const [round, setRound] = useState(() => ({ n: 1, seed: newSeed() }));
   const [wins, setWins] = useState<[number, number]>([0, 0]);
   const [ended, setEnded] = useState<0 | 1 | null | undefined>(undefined);
@@ -24,7 +23,7 @@ export function LocalDuel({ name, stages }: { name: string; stages: Stage[] }) {
     <div className="flex flex-col gap-4">
       <GameFrame
         aspect={aspectOf("duel")}
-        help={<HowToPlay game="duel" name={name} stages={stages} pvp="live" autoOpen={false} />}
+        help={<HowToPlay game="duel" name={name} pvp="live" autoOpen={false} />}
         toolbar={
           <div className="flex justify-between text-sm text-white/80">
             <span>Round {round.n}</span>

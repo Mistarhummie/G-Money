@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { enterFullscreen, exitFullscreen, FULLSCREEN_LAYER, useFullscreen } from "./fullscreen";
 
 export type PopTone = "good" | "great" | "info" | "warn" | "bad";
 export type PopOptions = { tone?: PopTone; emoji?: string; sub?: string; ms?: number };
@@ -44,18 +45,21 @@ export function GameFrame({
   toolbar,
   help,
   aspect = 1,
+  overlay,
 }: {
   children: ReactNode;
   toolbar?: ReactNode;
   help?: ReactNode;
   /** Board width over height, so wide boards (Bao) can use the whole width of a landscape screen. */
   aspect?: number;
+  /** A card shown over the board, e.g. the result with "Play again", so it also works in full screen. */
+  overlay?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pops, setPops] = useState<Pop[]>([]);
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [shaking, setShaking] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreen = useFullscreen();
   const nextId = useRef(1);
 
   const pop = useCallback((text: string, opts: PopOptions = {}) => {
@@ -114,16 +118,8 @@ export function GameFrame({
   }, [pieces.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const onChange = () => {
-      if (!document.fullscreenElement && fullscreen && document.fullscreenEnabled) setFullscreen(false);
-    };
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, [fullscreen]);
-
-  useEffect(() => {
     if (!fullscreen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFullscreen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && void exitFullscreen();
     // Stop the page behind scrolling while the game fills the screen.
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -134,15 +130,7 @@ export function GameFrame({
     };
   }, [fullscreen]);
 
-  async function toggle() {
-    if (fullscreen) {
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-      setFullscreen(false);
-      return;
-    }
-    setFullscreen(true);
-    if (document.fullscreenEnabled && ref.current) await ref.current.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
-  }
+  const toggle = () => void (fullscreen ? exitFullscreen() : enterFullscreen());
 
   const fx = useMemo(() => ({ pop, confetti, shake, fullscreen }), [pop, confetti, shake, fullscreen]);
 
@@ -151,9 +139,7 @@ export function GameFrame({
       <div
         ref={ref}
         className={
-          fullscreen
-            ? "fixed inset-0 z-50 flex flex-col overflow-auto bg-gradient-to-b from-[#0b1d2e] via-[#07130e] to-[#1a0b26] p-3"
-            : "relative"
+          fullscreen ? `${FULLSCREEN_LAYER} z-50 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]` : "relative"
         }
       >
         <style>{`
@@ -176,9 +162,14 @@ export function GameFrame({
         </div>
         <div
           className={`relative ${fullscreen ? "mx-auto my-auto w-full" : ""}`}
-          style={fullscreen ? { maxWidth: `min(100%, calc((100dvh - 7rem) * ${aspect}))` } : undefined}
+          style={fullscreen ? { maxWidth: `min(100%, calc((100dvh - 3.5rem) * ${aspect}))` } : undefined}
         >
           <div style={shaking ? { animation: "gfx-shake .45s ease-out" } : undefined}>{children}</div>
+          {overlay && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]">
+              <div className="w-full max-w-xs animate-pop">{overlay}</div>
+            </div>
+          )}
           <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
             {pops.map((p, i) => (
               <div

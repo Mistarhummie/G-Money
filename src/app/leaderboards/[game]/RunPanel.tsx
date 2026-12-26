@@ -145,7 +145,7 @@ export function RunPanel({ game, name, pvp, stages, kind, limits, fee, balance, 
 
       <GameFrame
         aspect={aspectOf(game)}
-        help={<HowToPlay game={game} name={name} stages={stages} pvp={pvp} />}
+        help={<HowToPlay game={game} name={name} pvp={pvp} />}
         toolbar={
           session ? (
             <div className="flex justify-between font-mono text-sm">
