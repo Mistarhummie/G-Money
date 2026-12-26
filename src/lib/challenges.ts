@@ -42,7 +42,7 @@ export const prizeFor = (stakeKes: number) => {
   return pot - Math.floor((pot * STAKE_FEE_PERCENT) / 100);
 };
 
-function parseStake(raw: unknown): number {
+export function parseStake(raw: unknown): number {
   const stake = Math.trunc(Number(raw ?? 0)) || 0;
   if (stake === 0) return 0;
   if (!config.testFunds()) throw new UserError("Matches are free to play");
@@ -50,7 +50,7 @@ function parseStake(raw: unknown): number {
   return stake;
 }
 
-async function checkFunds(db: Exec, user: User, stakeKes: number) {
+export async function checkFunds(db: Exec, user: User, stakeKes: number) {
   if (stakeKes > 0 && (await accountBalance(db, walletOf(user.id))) < stakeKes) {
     throw new UserError(`You need KES ${stakeKes.toLocaleString()} in test funds for this match`);
   }

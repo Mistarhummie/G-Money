@@ -170,7 +170,7 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind, si
     startTransition(async () => {
       const res = await cancelChallengeAction(view.id);
       if (res.error) return setError(res.error);
-      router.push(`/play/${game}/bot`);
+      router.push(`/play/${game}/bot${view.stakeKes ? `?stake=${view.stakeKes}` : ""}`);
     });
   }
 
@@ -189,7 +189,7 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind, si
       {countdown && countdownLeft != null && <Countdown msLeft={countdownLeft} names={view.names} mySide={view.mySide} />}
 
       {view.status === "open" && view.quick && iCreated && (
-        <Searching waitedMs={serverNow - view.createdAt} stakeKes={view.stakeKes} pending={pending} onBot={playBot}>
+        <Searching waitedMs={serverNow - view.createdAt} stakeKes={view.stakeKes} prizeKes={view.prizeKes} pending={pending} onBot={playBot}>
           <button className="btn-secondary w-full" disabled={pending} onClick={() => act(() => cancelChallengeAction(view.id))}>
             Cancel
           </button>
@@ -390,12 +390,14 @@ function MatchShell({ name, children }: { name: string; children: React.ReactNod
 function Searching({
   waitedMs,
   stakeKes,
+  prizeKes,
   pending,
   onBot,
   children,
 }: {
   waitedMs: number;
   stakeKes: number;
+  prizeKes: number;
   pending: boolean;
   onBot: () => void;
   children: React.ReactNode;
@@ -435,7 +437,7 @@ function Searching({
       </div>
       <div className="flex w-full max-w-xs flex-col gap-2">
         <button type="button" className="btn-secondary w-full" disabled={pending} onClick={onBot}>
-          🤖 Play {BOT_NAME} instead (free)
+          🤖 Play {BOT_NAME} instead{stakeKes > 0 ? ` · KES ${stakeKes.toLocaleString()}` : ""}
         </button>
         {children}
       </div>
@@ -445,10 +447,12 @@ function Searching({
             <p className="text-4xl" aria-hidden>🤖</p>
             <p className="text-lg font-bold">Nobody&apos;s free right now</p>
             <p className="text-sm text-white/70">
-              Play {BOT_NAME} instead? It&apos;s free{stakeKes > 0 ? `, your KES ${stakeKes.toLocaleString()} stays in your wallet` : ""}.
+              {stakeKes > 0
+                ? `Play ${BOT_NAME} for the same KES ${stakeKes.toLocaleString()} entry? Beat it to win KES ${prizeKes.toLocaleString()}.`
+                : `Play ${BOT_NAME} instead?`}
             </p>
             <button type="button" className="btn-primary py-3 text-base font-bold" disabled={pending} onClick={onBot}>
-              {pending ? "Loading…" : `Play ${BOT_NAME}`}
+              {pending ? "Loading…" : `Play ${BOT_NAME}${stakeKes > 0 ? ` · KES ${stakeKes.toLocaleString()}` : ""}`}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setDeclinedAt(waitedMs)}>
               Keep waiting

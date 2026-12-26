@@ -184,6 +184,8 @@ export const gameSessions = pgTable(
     challengeId: text("challenge_id"),
     // Set for one level of a weekly leaderboard run.
     runId: text("run_id"),
+    // Set for a match against the bot (bot_matches).
+    botMatchId: text("bot_match_id"),
     // Leaderboard points this level earned (runs only).
     points: integer("points"),
     seed: bigint("seed", { mode: "number" }).notNull(),
@@ -313,6 +315,35 @@ export const challenges = pgTable(
   },
   (t) => [index("challenges_game_status_idx").on(t.game, t.status)],
 );
+
+// ---------------------------------------------------------------- matches against the bot
+
+export type BotMatchStatus = "playing" | "won" | "lost" | "draw";
+
+/**
+ * A "Play" match against the bot, offered when no real player joins in time. On test sites it carries the
+ * entry the player picked: taken when the match starts, prize paid by the house if the player wins.
+ */
+export const botMatches = pgTable(
+  "bot_matches",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    game: text("game").$type<ArcadeKey>().notNull(),
+    stakeKes: integer("stake_kes").notNull().default(0),
+    // Race games: the score to beat, fixed when the match starts. Null when the computer plays the board (Pistol Duel).
+    botScore: integer("bot_score"),
+    status: text("status").$type<BotMatchStatus>().notNull().default("playing"),
+    prizeKes: integer("prize_kes").notNull().default(0),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("bot_matches_user_status_idx").on(t.userId, t.status)],
+);
+
+export type BotMatch = typeof botMatches.$inferSelect;
 
 // ---------------------------------------------------------------- lobby chat
 
