@@ -433,7 +433,7 @@ function drawGun(ctx: CanvasRenderingContext2D, g: Gun, side: 0 | 1, now: number
   ctx.save();
   ctx.translate(g.x, g.y);
   ctx.rotate(Math.atan2(g.dy, g.dx));
-  ctx.scale(1.3, g.dx < 0 ? -1.3 : 1.3);
+  ctx.scale(1.65, g.dx < 0 ? -1.65 : 1.65);
   if (g.lives <= 0) ctx.globalAlpha = 0.45;
 
   // Glow under the pistol.
@@ -477,8 +477,8 @@ function drawGun(ctx: CanvasRenderingContext2D, g: Gun, side: 0 | 1, now: number
   if (flash > 0) {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    const mx = g.x + g.dx * 30;
-    const my = g.y + g.dy * 30;
+    const mx = g.x + g.dx * 37;
+    const my = g.y + g.dy * 37;
     const rg = ctx.createRadialGradient(mx, my, 0, mx, my, 16 * flash + 4);
     rg.addColorStop(0, "rgba(255,255,255,0.95)");
     rg.addColorStop(0.4, "rgba(253,224,71,0.8)");

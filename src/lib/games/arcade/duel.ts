@@ -21,13 +21,13 @@ export const H = 540;
 export const TICK_MS = 16;
 export const LIVES = 3;
 /** Radius of a pistol's hit area. */
-export const GUN_R = 20;
+export const GUN_R = 25;
 /** From a pistol's centre to its muzzle. */
-export const MUZZLE = 26;
+export const MUZZLE = 33;
 export const BULLET_SPEED = 9;
-const GRAVITY = 0.055;
+const GRAVITY = 0.038;
 const DRAG = 0.992;
-const RECOIL = 3.1;
+const RECOIL = 4.4;
 const SPIN_BASE = 0.042;
 const SPIN_KICK = 0.11;
 const SPIN_MAX = 0.26;
