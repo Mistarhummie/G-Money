@@ -31,6 +31,7 @@ export default async function PlayGamePage({
   const boardStage = t?.stage ?? unlocked;
   const board = await stageBoard(db, key, boardStage);
   const race = kindOf(game) === "race";
+  const liveKind = kindOf(game) === "live";
   const open = t ? [] : await openChallenges(db, key, user);
   const mine = user && !t ? await myChallenges(db, user, key) : [];
   const activity = t ? null : (await liveActivity(db, [key]))[key];
@@ -69,11 +70,25 @@ export default async function PlayGamePage({
         </Link>
       )}
 
+      {key === "duel" && !t && (
+        <Link
+          href="/play/duel/together"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-sky-300/30 bg-gradient-to-r from-sky-500/15 via-brand-violet/10 to-rose-500/15 p-3 text-sm transition hover:border-sky-300/60"
+        >
+          <span>
+            <strong className="text-sky-200">🔫 2 players, one phone</strong>
+            <span className="block text-white/70">Duel a friend on this screen: red taps the top, blue taps the bottom.</span>
+          </span>
+          <span className="shrink-0 font-semibold text-mint">Play →</span>
+        </Link>
+      )}
+
       {activity && (
         <PlayOnline
           game={key}
           stages={game.stages}
           race={race}
+          live={liveKind}
           signedIn={!!user}
           waiting={activity.waiting}
           playing={activity.playing}
@@ -102,7 +117,9 @@ export default async function PlayGamePage({
         <Card>
           <h2 className="font-semibold">Play a friend</h2>
           <p className="mb-3 text-sm text-white/60">
-            {race
+            {liveKind
+              ? `Send a friend a challenge and duel live, each on your own phone.${staking ? "" : " Free to play."}`
+              : race
               ? `You both get the same board, one go each. The better result wins.${staking ? "" : " Free to play."}`
               : `Take turns on one board, 2 minutes a move.${staking ? "" : " Free to play."}`}
           </p>

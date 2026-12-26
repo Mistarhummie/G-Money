@@ -17,6 +17,7 @@ import { aspectOf } from "@/components/games/registry";
 import type { ChallengeView } from "@/lib/challenges";
 import type { ArcadeKey, Stage } from "@/lib/games/arcade/types";
 import { GameRunner } from "@/app/play/[game]/GameRunner";
+import { LiveDuel } from "./LiveDuel";
 
 type Props = {
   initial: ChallengeView;
@@ -268,6 +269,10 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
             </GameFrame>
           )}
 
+          {view.kind === "live" && (
+            <LiveDuel view={view} game={game} name={name} stages={stages} onView={(v) => setView(v)} />
+          )}
+
           {view.kind === "race" && <RaceBoard view={view} myLive={myLive} ranking={ranking} scoreLabel={scoreLabel} />}
           {showRunner && (
             <GameRunner
@@ -326,7 +331,7 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
             </button>
           )}
 
-          {view.status === "active" && view.kind === "turns" && view.mySide !== null && (
+          {view.status === "active" && view.kind !== "race" && view.mySide !== null && (
             <button
               className="btn-secondary"
               disabled={pending}

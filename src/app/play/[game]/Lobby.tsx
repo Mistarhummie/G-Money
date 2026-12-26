@@ -118,10 +118,13 @@ export function PlayOnline({
   playing,
   waitingByStage,
   staking = null,
+  live = false,
 }: {
   game: string;
   stages: Stage[];
   race: boolean;
+  /** Real time, phone against phone (Pistol Duel). */
+  live?: boolean;
   signedIn: boolean;
   waiting: number;
   playing: number;
@@ -148,7 +151,11 @@ export function PlayOnline({
         <div>
           <h2 className="font-semibold">Play online</h2>
           <p className="text-xs text-white/60">
-            {race ? "Race a real person on the same board, live." : "Play a real person, move by move, live."}
+            {live
+              ? "Duel a real person live, each on your own phone."
+              : race
+                ? "Race a real person on the same board, live."
+                : "Play a real person, move by move, live."}
           </p>
         </div>
         <LiveCount waiting={waiting} playing={playing} className="shrink-0 text-xs text-white/70" />

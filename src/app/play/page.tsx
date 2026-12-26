@@ -19,13 +19,14 @@ const POSTER_TITLE: Record<string, string> = {
   pool: "8-Ball",
   penalty: "Penalties",
   bricks: "Brick Blitz",
+  duel: "Pistol Duel",
 };
 
 const BOARD = ["chessbot", "pool", "drafts", "bao", "connect4", "darts", "penalty"];
 /** Default "trending" order until real play counts take over. */
-const POPULAR = ["pool", "penalty", "bricks", "chessbot", "ludo", "sling", "darts", "snake", "connect4", "g2048", "bao", "drafts", "blocks", "sudoku", "slide"];
+const POPULAR = ["duel", "pool", "penalty", "bricks", "chessbot", "ludo", "sling", "darts", "snake", "connect4", "g2048", "bao", "drafts", "blocks", "sudoku", "slide"];
 
-const NEW = new Set(["bricks", "sling", "darts", "penalty"]);
+const NEW = new Set(["duel"]);
 
 export default async function GamesPage() {
   // Who's online is nice to have: the hub still works if the database is slow to answer.
@@ -50,7 +51,7 @@ export default async function GamesPage() {
       art: k as PosterItem["art"],
       title: POSTER_TITLE[k] ?? g.name,
       name: g.name,
-      sub: live(k) > 0 ? `${live(k)} online now` : `${g.stages.length} stages · vs computer`,
+      sub: live(k) > 0 ? `${live(k)} online now` : k === "duel" ? "2 players on one phone · vs computer" : `${g.stages.length} stages · vs computer`,
       badge,
     };
   };
@@ -70,7 +71,7 @@ export default async function GamesPage() {
               Line up the shot. <span className="text-gradient">Sink the 8.</span>
             </h1>
             <p className="mt-3 max-w-md text-white/80">
-              Fifteen games we built ourselves. Clear a stage to unlock the next, play real people online, and climb the
+              Sixteen games we built ourselves. Clear a stage to unlock the next, play real people online, and climb the
               leaderboards.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">

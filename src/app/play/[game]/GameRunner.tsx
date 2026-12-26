@@ -12,7 +12,7 @@ type Props = {
   game: ArcadeKey;
   name: string;
   /** How two-player matches of this game work, for the guide. */
-  pvp: "turns" | "race";
+  pvp: "turns" | "race" | "live";
   stages: Stage[];
   unlocked: number;
   ranking: "score" | "time";

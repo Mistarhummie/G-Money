@@ -268,7 +268,7 @@ export const gameProgress = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.game, t.stage] })],
 );
 
-export type ChallengeKind = "turns" | "race";
+export type ChallengeKind = "turns" | "race" | "live";
 export type ChallengeStatus = "open" | "active" | "finished" | "cancelled";
 
 /**

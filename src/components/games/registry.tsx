@@ -5,7 +5,7 @@ import type { ComponentType } from "react";
 import type { ArcadeKey, GameComponentProps } from "@/lib/games/arcade/types";
 
 /** Board width over height for games that aren't square (used for fullscreen). */
-export const GAME_ASPECT: Partial<Record<ArcadeKey, number>> = { bao: 1.8, sling: 1.6, penalty: 1.5 };
+export const GAME_ASPECT: Partial<Record<ArcadeKey, number>> = { bao: 1.8, sling: 1.6, penalty: 1.5, duel: 2 / 3 };
 export const aspectOf = (game: ArcadeKey) => GAME_ASPECT[game] ?? 1;
 
 const loading = () => <div className="aspect-square animate-pulse rounded-2xl bg-white/5" />;
@@ -26,4 +26,5 @@ export const GAME_COMPONENTS: Record<ArcadeKey, ComponentType<GameComponentProps
   sling: dynamic(() => import("./SlingGame"), { ssr: false, loading }),
   darts: dynamic(() => import("./DartsGame"), { ssr: false, loading }),
   penalty: dynamic(() => import("./PenaltyGame"), { ssr: false, loading }),
+  duel: dynamic(() => import("./DuelGame"), { ssr: false, loading }),
 };

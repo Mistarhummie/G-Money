@@ -12,7 +12,7 @@ import type { ArcadeKey, Stage } from "@/lib/games/arcade/types";
 type Props = {
   game: ArcadeKey;
   name: string;
-  pvp: "turns" | "race";
+  pvp: "turns" | "race" | "live";
   stages: Stage[];
   kind: "solo" | "versus";
   /** Each level's clock, in ms. */

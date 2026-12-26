@@ -4,7 +4,7 @@
  * Nothing the browser says about its own score is trusted.
  */
 
-export const ARCADE_KEYS = ["chessbot", "drafts", "bao", "connect4", "snake", "blocks", "g2048", "sudoku", "slide", "pool", "bricks", "sling", "darts", "penalty"] as const;
+export const ARCADE_KEYS = ["chessbot", "drafts", "bao", "connect4", "snake", "blocks", "g2048", "sudoku", "slide", "pool", "bricks", "sling", "darts", "penalty", "duel"] as const;
 export type ArcadeKey = (typeof ARCADE_KEYS)[number];
 
 export type Stage = {
@@ -43,6 +43,8 @@ export type ArcadeGame = {
   verify(args: VerifyArgs): Verdict;
   /** Turn-based games two people can play against each other. Solo games use head-to-head races instead. */
   pvp?: PvpRules;
+  /** Real-time games two people play phone against phone (Pistol Duel). Takes priority over races. */
+  live?: LiveRules;
 };
 
 /** Props every game's browser component takes. */
@@ -99,4 +101,16 @@ export type PvpBoardProps = {
   onMove: (move: string) => void;
   /** True while a move is being sent or the game is over. */
   disabled: boolean;
+};
+
+/**
+ * Rules for a real-time match. Both phones run the game in lockstep and each hands in the whole match
+ * at the end; the server replays it. Two copies that disagree settle as a draw.
+ */
+export type LiveRules = {
+  /** Replays a handed-in match. Null if the log is malformed or goes on after the end. */
+  replay(seed: number, log: string): (PvpState & { ticks: number }) | null;
+  maxLogLength: number;
+  /** Game time per tick, to check a match wasn't played faster than real time. */
+  tickMs: number;
 };

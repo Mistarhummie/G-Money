@@ -10,7 +10,7 @@ type Props = {
   name: string;
   stages: Stage[];
   /** How two-player matches work for this game. Ludo has its own online tables. */
-  pvp: "turns" | "race" | "ludo";
+  pvp: "turns" | "race" | "live" | "ludo";
   /** Opens by itself the first time this player opens this game. */
   autoOpen?: boolean;
 };
@@ -138,6 +138,8 @@ export function HowToPlay({ game, name, stages, pvp, autoOpen = true }: Props) {
                     <p>
                       {pvp === "ludo"
                         ? "Press Play online to sit at a table with 2, 3 or 4 people, or make a table and invite friends by username or with its link. You have 30 seconds to roll and 30 to move; if time runs out the server plays for you, and after 3 missed turns in a row a computer takes your seat. Online games are free, with nothing to win or lose but pride."
+                        : pvp === "live"
+                        ? "Press Play online to be matched with someone right now, or challenge a friend by username or with a link. You each play on your own phone, live against each other. Keep the page open until the match ends: if your opponent's phone drops out for 20 seconds, you can claim the win."
                         : pvp === "turns"
                         ? "Challenge a friend by username, or post an open challenge, from the game page. You take turns on the same board and have 2 minutes for each move; running out of time loses the game. You can resign at any time."
                         : "Challenge a friend by username, or post an open challenge, from the game page. You both get exactly the same board and one try each, within an hour of the match starting. The better result wins."}
