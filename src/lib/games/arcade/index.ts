@@ -12,12 +12,13 @@ import { bricks } from "./bricks";
 import { sling } from "./sling";
 import { darts } from "./darts";
 import { penalty } from "./penalty";
+import { duel } from "./duel";
 import type { ArcadeGame, ArcadeKey } from "./types";
 
 export * from "./types";
 
 /** Our own games, in the order they are shown. */
-export const ARCADE: Record<ArcadeKey, ArcadeGame> = { chessbot, drafts, bao, connect4, snake, blocks, g2048, sudoku, slide, pool, bricks, sling, darts, penalty };
+export const ARCADE: Record<ArcadeKey, ArcadeGame> = { chessbot, drafts, bao, connect4, snake, blocks, g2048, sudoku, slide, pool, bricks, sling, darts, penalty, duel };
 
 export function isArcadeKey(key: string): key is ArcadeKey {
   return key in ARCADE;

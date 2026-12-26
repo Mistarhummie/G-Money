@@ -20,5 +20,6 @@ export const GUIDES: Record<GuideKey, () => Promise<{ default: Guide }>> = {
   sling: () => import("./sling"),
   darts: () => import("./darts"),
   penalty: () => import("./penalty"),
+  duel: () => import("./duel"),
   ludo: () => import("./ludo"),
 };

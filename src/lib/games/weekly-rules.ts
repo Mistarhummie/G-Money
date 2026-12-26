@@ -32,6 +32,8 @@ const LEVEL_MINUTES: Record<ArcadeKey, number[]> = {
   sling: [3, 4, 4, 5, 6],
   darts: [2, 2, 3, 3, 5],
   penalty: [5, 5, 6, 6, 7],
+  // A duel ends itself after 3 minutes.
+  duel: [4, 4, 4, 4, 4],
 };
 
 export const levelLimitMs = (game: ArcadeKey, stage: number) => {

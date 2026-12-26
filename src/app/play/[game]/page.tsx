@@ -69,6 +69,19 @@ export default async function PlayGamePage({
         </Link>
       )}
 
+      {key === "duel" && !t && (
+        <Link
+          href="/play/duel/together"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-sky-300/30 bg-gradient-to-r from-sky-500/15 via-brand-violet/10 to-rose-500/15 p-3 text-sm transition hover:border-sky-300/60"
+        >
+          <span>
+            <strong className="text-sky-200">🔫 2 players, one phone</strong>
+            <span className="block text-white/70">Duel a friend on this screen: red taps the top, blue taps the bottom.</span>
+          </span>
+          <span className="shrink-0 font-semibold text-mint">Play →</span>
+        </Link>
+      )}
+
       {activity && (
         <PlayOnline
           game={key}

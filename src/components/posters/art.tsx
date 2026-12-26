@@ -484,6 +484,36 @@ const Penalty: Art = () => (
   </svg>
 );
 
+const Duel: Art = () => {
+  const pistol = (color: string, light: string) => (
+    <g>
+      <rect x="-26" y="-18" width="66" height="20" rx="4" fill={color} />
+      <rect x="-22" y="-16" width="58" height="5" rx="2" fill={light} />
+      <path d="M-26 0 L-4 0 L2 30 L-20 30 Z" fill={color} />
+      <path d="M-4 2 L10 2 L10 12 L0 12" stroke={color} strokeWidth="4" fill="none" />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 200 200" aria-hidden>
+      {/* Smoke trails */}
+      <path d="M14 176 Q30 150 52 134" stroke="#cbd5e1" strokeOpacity="0.25" strokeWidth="7" fill="none" strokeLinecap="round" />
+      <path d="M192 96 Q176 70 154 60" stroke="#cbd5e1" strokeOpacity="0.25" strokeWidth="7" fill="none" strokeLinecap="round" />
+      {/* Bullets crossing */}
+      <path d="M98 98 L120 80" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="122" cy="78" r="4" fill="#fff" />
+      <path d="M94 66 L74 76" stroke="#f43f5e" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="72" cy="77" r="4" fill="#fff" />
+      <g transform="translate(58 128) rotate(-25)">{pistol("#38bdf8", "#bae6fd")}</g>
+      <g transform="translate(140 56) rotate(160) scale(1 -1)">{pistol("#f43f5e", "#fecdd3")}</g>
+      {/* Muzzle flash */}
+      <circle cx="92" cy="103" r="8" fill="#fde047" fillOpacity="0.85" />
+      <circle cx="92" cy="103" r="15" fill="#fde047" fillOpacity="0.25" />
+      {/* Lives */}
+      <text x="14" y="26" fontSize="18" fill="#38bdf8">♥♥<tspan fill="#ffffff" fillOpacity="0.25">♥</tspan></text>
+    </svg>
+  );
+};
+
 export type PosterKey =
   | "chessbot"
   | "drafts"
@@ -499,6 +529,7 @@ export type PosterKey =
   | "sling"
   | "darts"
   | "penalty"
+  | "duel"
   | "ludo"
   | "football"
   | "trophy";
@@ -518,6 +549,7 @@ export const POSTER_ART: Record<PosterKey, Art> = {
   sling: Sling,
   darts: Darts,
   penalty: Penalty,
+  duel: Duel,
   ludo: Ludo,
   football: Football,
   trophy: Trophy,
@@ -539,6 +571,7 @@ export const POSTER_THEME: Record<PosterKey, { bg: string; light: string }> = {
   sling: { bg: "linear-gradient(160deg,#0e7490 0%,#164e63 55%,#0b1020 100%)", light: "#fde68a" },
   darts: { bg: "linear-gradient(160deg,#334155 0%,#1e1b4b 55%,#0b1020 100%)", light: "#f43f5e" },
   penalty: { bg: "linear-gradient(160deg,#15803d 0%,#14532d 55%,#0b1020 100%)", light: "#fef08a" },
+  duel: { bg: "linear-gradient(160deg,#1e3a8a 0%,#1e1b4b 50%,#4c0519 100%)", light: "#38bdf8" },
   ludo: { bg: "linear-gradient(160deg,#db2777 0%,#7c3aed 55%,#1e1b4b 100%)", light: "#fde047" },
   football: { bg: "linear-gradient(160deg,#16a34a 0%,#14532d 55%,#0b1020 100%)", light: "#bbf7d0" },
   trophy: { bg: "linear-gradient(160deg,#7c3aed 0%,#312e81 55%,#0b1020 100%)", light: "#facc15" },
