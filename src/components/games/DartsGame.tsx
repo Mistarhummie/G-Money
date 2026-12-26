@@ -302,9 +302,7 @@ export default function DartsGame({ seed, stage, onFinish, onProgress, timeUp }:
         </div>
         {!started && !over && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 p-6 text-center text-white/85">
-            <p className="text-lg font-semibold">{cfg.name}</p>
-            <p>Move the sight, then let go to throw</p>
-            <p className="text-xs text-white/60">Your hand sways: throw when the sight is on target</p>
+            <p>Move the sight, let go to throw</p>
           </div>
         )}
         {last && (

@@ -35,7 +35,6 @@ const FEATURE: Record<string, { kicker: string; punch: string; cta: string }> = 
   duel: { kicker: "Steady hand.", punch: "Fire first.", cta: "Play Pistol Duel" },
   penalty: { kicker: "Pick your corner.", punch: "Beat the keeper.", cta: "Take a penalty" },
 };
-const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 export default async function GamesPage() {
   // Who's online is nice to have: the hub still works if the database is slow to answer.
@@ -43,7 +42,6 @@ export default async function GamesPage() {
     .then((db) => liveActivity(db, SHOWN_ARCADE_KEYS))
     .catch(() => ({}));
   const live = (k: string) => (activity[k] ? activity[k].waiting + activity[k].playing : 0);
-  const total = Object.values(activity).reduce((n, a) => n + a.waiting + a.playing, 0);
 
   const trendingOrder = POPULAR.filter(isShownGame).sort((a, b) => live(b) - live(a) || POPULAR.indexOf(a) - POPULAR.indexOf(b));
   const hot = new Set(trendingOrder.slice(0, 4));
@@ -69,7 +67,6 @@ export default async function GamesPage() {
   const featuredKey = SHOWN_GAMES.find((k) => FEATURE[k]) ?? SHOWN_GAMES[0];
   const feature = FEATURE[featuredKey] ?? { kicker: "Play now.", punch: "Win the week.", cta: "Play now" };
   const FeaturedArt = POSTER_ART[featuredKey as keyof typeof POSTER_ART];
-  const countWord = NUMBER_WORDS[SHOWN_GAMES.length] ?? String(SHOWN_GAMES.length);
   // With only a handful of games, one row reads better than trending plus categories.
   const fewGames = SHOWN_GAMES.length <= 4;
 
@@ -85,7 +82,7 @@ export default async function GamesPage() {
               {feature.kicker} <span className="text-gradient">{feature.punch}</span>
             </h1>
             <p className="mt-3 max-w-md text-white/80">
-              {countWord} {SHOWN_GAMES.length === 1 ? "game" : "games"} we built ourselves. Practise free in Demo, then play real people online for the pot.
+              Practise free. Play real people for the pot.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link href={`/play/${featuredKey}`} className="btn-primary">{feature.cta}</Link>
@@ -125,19 +122,6 @@ export default async function GamesPage() {
         </>
       )}
 
-      <section className="reveal grid gap-3 text-sm sm:grid-cols-3">
-        {[
-          ["🎮", "Demo", "Practise any game for free, as often as you like. Nothing to win or lose."],
-          ["⚡", "Play", `Pick an entry and get matched with a real person in seconds. Winner takes the pot.${total > 0 ? ` ${total} playing right now.` : ""}`],
-          ["🤖", "Never stuck waiting", "If nobody turns up, play the bot instead, for free."],
-        ].map(([icon, title, text]) => (
-          <div key={title} className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] p-4">
-            <p className="text-2xl" aria-hidden>{icon}</p>
-            <h3 className="mt-2 text-base">{title}</h3>
-            <p className="mt-1 text-white/70">{text}</p>
-          </div>
-        ))}
-      </section>
     </div>
   );
 }

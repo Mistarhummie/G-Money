@@ -367,7 +367,7 @@ export function DuelArena({
       </div>
       <div
         className="relative mx-auto w-full overflow-hidden rounded-2xl border border-brand-violet/30 shadow-[0_0_30px_rgba(124,58,237,0.25)]"
-        style={{ touchAction: "none", aspectRatio: `${W} / ${H}`, maxWidth: fx.fullscreen ? "calc((100dvh - 9rem) * 2 / 3)" : "min(420px, calc((100dvh - 7rem) * 2 / 3))" }}
+        style={{ touchAction: "none", aspectRatio: `${W} / ${H}`, maxWidth: fx.fullscreen ? "calc((100dvh - 6.5rem) * 2 / 3)" : "min(420px, calc((100dvh - 7rem) * 2 / 3))" }}
         onPointerDown={onPointerDown}
       >
         <div ref={boxRef} className="absolute inset-0">
@@ -399,8 +399,7 @@ export function DuelArena({
             ) : (
               <>
                 <p className="text-2xl font-black tracking-wide">TAP TO START</p>
-                <p>Tap anywhere to shoot along your barrel</p>
-                <p className="text-xs text-white/60">Every shot kicks you back. Hit the red pistol 3 times.</p>
+                <p>Tap to shoot · hit red 3 times</p>
               </>
             )}
           </div>
@@ -415,7 +414,7 @@ export function DuelArena({
       </div>
       {mode === "computer" && (
         <div className="flex justify-between text-sm text-white/60">
-          <span>Tap the arena (or press space) to shoot</span>
+          <span>Tap to shoot</span>
           <button type="button" className="underline" onClick={finish} disabled={over}>
             Give up
           </button>

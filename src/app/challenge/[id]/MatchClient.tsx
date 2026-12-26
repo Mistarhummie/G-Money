@@ -176,14 +176,14 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind, si
 
   const stakeLine =
     view.stakeKes > 0
-      ? `KES ${view.stakeKes.toLocaleString()} each · winner gets KES ${view.prizeKes.toLocaleString()}`
+      ? `KES ${view.stakeKes.toLocaleString()} each · win KES ${view.prizeKes.toLocaleString()}`
       : null;
 
   return (
     <MatchShell name={name}>
       {stakeLine && (
         <div className="rounded-xl border border-mint/30 bg-gradient-to-r from-violet-600/20 to-mint/10 px-3 py-2 text-center text-sm text-white">
-          🎟️ {view.status === "open" ? "Entry" : "Playing for"}: {stakeLine} <span className="text-white/50">(test funds)</span>
+          🎟️ {stakeLine}
         </div>
       )}
       {countdown && countdownLeft != null && <Countdown msLeft={countdownLeft} names={view.names} mySide={view.mySide} />}
@@ -362,10 +362,16 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind, si
  */
 function MatchShell({ name, children }: { name: string; children: React.ReactNode }) {
   const fullscreen = useFullscreen();
-  if (!fullscreen) return <div className="flex flex-col gap-4">{children}</div>;
+  // The same elements either way, only the classes change: switching must not restart a game in play.
   return (
-    <div className={`${FULLSCREEN_LAYER} z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]`}>
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div
+      className={
+        fullscreen
+          ? `${FULLSCREEN_LAYER} z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]`
+          : ""
+      }
+    >
+      <div className={fullscreen ? "mb-2 flex items-center justify-between gap-2" : "hidden"}>
         <span className="truncate font-semibold">{name}</span>
         <button
           type="button"
@@ -375,7 +381,7 @@ function MatchShell({ name, children }: { name: string; children: React.ReactNod
           ✕ Exit
         </button>
       </div>
-      <div className="mx-auto my-auto flex w-full max-w-lg flex-col gap-4">{children}</div>
+      <div className={fullscreen ? "mx-auto my-auto flex w-full max-w-lg flex-col gap-4" : "flex flex-col gap-4"}>{children}</div>
     </div>
   );
 }
@@ -426,7 +432,6 @@ function Searching({
         <p className="text-sm text-white/60">
           waiting <span className="font-mono text-white/80">{waited}</span>
         </p>
-        <p className="mt-1 text-xs text-white/50">Keep this page open. The game starts as soon as someone joins.</p>
       </div>
       <div className="flex w-full max-w-xs flex-col gap-2">
         <button type="button" className="btn-secondary w-full" disabled={pending} onClick={onBot}>
@@ -440,14 +445,13 @@ function Searching({
             <p className="text-4xl" aria-hidden>🤖</p>
             <p className="text-lg font-bold">Nobody&apos;s free right now</p>
             <p className="text-sm text-white/70">
-              Want to play {BOT_NAME} instead? Bot matches are free
-              {stakeKes > 0 ? `: your KES ${stakeKes.toLocaleString()} entry stays in your wallet` : ""}.
+              Play {BOT_NAME} instead? It&apos;s free{stakeKes > 0 ? `, your KES ${stakeKes.toLocaleString()} stays in your wallet` : ""}.
             </p>
             <button type="button" className="btn-primary py-3 text-base font-bold" disabled={pending} onClick={onBot}>
               {pending ? "Loading…" : `Play ${BOT_NAME}`}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setDeclinedAt(waitedMs)}>
-              Keep waiting for a real player
+              Keep waiting
             </button>
           </div>
         </div>

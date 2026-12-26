@@ -21,10 +21,7 @@ export default async function BotPage({ params }: { params: Promise<{ game: stri
       <div>
         <Link href={`/play/${key}`} className="text-sm text-white/60 hover:text-white">← {game.name}</Link>
         <h1 className="text-2xl font-bold">{game.name}: vs {BOT_NAME}</h1>
-        <p className="text-sm text-white/70">
-          {game.kind === "versus" ? `${BOT_NAME} plays you live.` : `${BOT_NAME} has played its round. Beat its score.`} Bot matches are free: no
-          entry is taken.
-        </p>
+        <p className="text-sm text-white/60">Free, no entry taken.</p>
       </div>
       <BotMatch
         game={key}

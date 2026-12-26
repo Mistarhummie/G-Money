@@ -70,14 +70,12 @@ export default async function PlayGamePage({
       <div>
         <Link href="/play" className="text-sm text-white/60 hover:text-white">← All games</Link>
         <h1 className="text-2xl font-bold">{game.name}</h1>
-        <p className="text-sm text-white/70">{game.howToPlay}</p>
+        <p className="text-sm text-white/60">{game.tagline}</p>
       </div>
 
       <PlayOnline
         game={key}
         stage={matchStage(key)}
-        race={kind === "race"}
-        live={kind === "live"}
         signedIn={!!user}
         waiting={activity?.waiting ?? 0}
         playing={activity?.playing ?? 0}
@@ -90,9 +88,7 @@ export default async function PlayGamePage({
       >
         <span>
           <strong className="text-lg text-sky-100">🎮 Demo</strong>
-          <span className="block text-sm text-white/70">
-            Free practice {game.kind === "versus" ? "against the computer" : "on your own"}. Nothing to win or lose.
-          </span>
+          <span className="block text-sm text-white/70">Free practice</span>
         </span>
         <span className="shrink-0 font-semibold text-mint">Try it →</span>
       </Link>

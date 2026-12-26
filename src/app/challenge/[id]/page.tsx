@@ -23,14 +23,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ id: 
     <div className="mx-auto flex max-w-lg flex-col gap-4">
       <div>
         <Link href={`/play/${game.key}`} className="text-sm text-white/60 hover:text-white">← {game.name}</Link>
-        <h1 className="text-2xl font-bold">{game.name}: {view.quick ? "online match" : "player vs player"}</h1>
-        <p className="text-sm text-white/70">
-          {view.kind === "live"
-            ? "A live duel, each on your own phone. Keep this page open: the duel starts by itself once both phones are connected."
-            : view.kind === "turns"
-            ? "Take turns on the same board. You have 2 minutes for each move, or you lose."
-            : "Both players get exactly the same game. One go each, within an hour of the match starting. The higher score wins."}
-        </p>
+        <h1 className="text-2xl font-bold">{game.name}</h1>
       </div>
       {user ? (
         <MatchClient
