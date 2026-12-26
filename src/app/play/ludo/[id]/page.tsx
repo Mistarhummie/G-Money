@@ -1,3 +1,4 @@
+import { isShownGame } from "@/lib/games/visible";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LudoTable } from "@/components/games/ludo/LudoTable";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Ludo table · G-Money" };
 
 export default async function LudoGamePage({ params }: { params: Promise<{ id: string }> }) {
+  if (!isShownGame("ludo")) notFound();
   const { id } = await params;
   const db = await getDb();
   const g = await getLudoGame(db, id);

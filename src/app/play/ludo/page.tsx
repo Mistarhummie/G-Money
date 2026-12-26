@@ -7,6 +7,8 @@ import { LUDO_HOW, LUDO_STAGES } from "@/lib/ludo/meta";
 import { seatColours } from "@/lib/ludo/rules";
 import { ludoProgressOf, ludoTopPlayers, ludoUnlocked, myLudoGames, openLudoTables } from "@/lib/ludo/service";
 import { getCurrentUser } from "@/lib/session";
+import { isShownGame } from "@/lib/games/visible";
+import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,7 @@ function SeatDots({ size, filled }: { size: number; filled: number }) {
 }
 
 export default async function LudoPage() {
+  if (!isShownGame("ludo")) notFound();
   const db = await getDb();
   const user = await getCurrentUser();
   const unlocked = user ? await ludoUnlocked(db, user.id) : 1;

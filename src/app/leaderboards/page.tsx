@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Card, kes } from "@/components/ui";
 import { POSTER_ART } from "@/components/posters/art";
 import { getDb } from "@/db";
-import { ARCADE, ARCADE_KEYS } from "@/lib/games/arcade";
+import { ARCADE } from "@/lib/games/arcade";
+import { SHOWN_ARCADE_KEYS } from "@/lib/games/visible";
 import { FIRST_RUN_KES, previousWeek, REPLAY_KES, weekBounds, weekLabel, weekOf, WEEKLY_FEE_PERCENT, WEEKLY_SPLIT } from "@/lib/games/weekly-rules";
 import { settleDueWeeks, weeklyBoard, weeklyPaid, weekPot, weeksSettled } from "@/lib/weekly";
 
@@ -15,7 +16,7 @@ export default async function LeaderboardsPage() {
   const week = weekOf(now);
   const paid = weeklyPaid();
   const rows = await Promise.all(
-    ARCADE_KEYS.map(async (k) => {
+    SHOWN_ARCADE_KEYS.map(async (k) => {
       const [board, pot] = await Promise.all([weeklyBoard(db, k, week), weekPot(db, k, week)]);
       return { k, leader: board[0] ?? null, pot };
     }),
