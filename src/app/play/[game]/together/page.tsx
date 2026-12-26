@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ARCADE } from "@/lib/games/arcade";
+import { isShownGame } from "@/lib/games/visible";
 import { LocalDuel } from "./LocalDuel";
 
 /** Two people on one phone. Only Pistol Duel has this so far; nothing is recorded or staked. */
 export default async function TogetherPage({ params }: { params: Promise<{ game: string }> }) {
   const { game } = await params;
-  if (game !== "duel") notFound();
+  if (game !== "duel" || !isShownGame(game)) notFound();
   const g = ARCADE.duel;
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">

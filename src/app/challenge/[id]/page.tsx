@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { isShownGame } from "@/lib/games/visible";
 import { getDb } from "@/db";
 import { challengeView, getChallenge, heartbeat } from "@/lib/challenges";
 import { ARCADE, isArcadeKey } from "@/lib/games/arcade";
@@ -12,7 +13,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const db = await getDb();
   const c = await getChallenge(db, id);
-  if (!c || !isArcadeKey(c.game)) notFound();
+  if (!c || !isArcadeKey(c.game) || !isShownGame(c.game)) notFound();
   const user = await getCurrentUser();
   if (user) await heartbeat(db, user, c);
   const view = await challengeView(db, c, user);

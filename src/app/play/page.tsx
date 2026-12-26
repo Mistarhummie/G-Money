@@ -4,7 +4,8 @@ import { POSTER_ART } from "@/components/posters/art";
 import { PosterRow, type PosterItem } from "@/components/posters/Poster";
 import { getDb } from "@/db";
 import { liveActivity, type Activity } from "@/lib/challenges";
-import { ARCADE, ARCADE_KEYS } from "@/lib/games/arcade";
+import { ARCADE } from "@/lib/games/arcade";
+import { isShownGame, SHOWN_ARCADE_KEYS, SHOWN_GAMES } from "@/lib/games/visible";
 import { LiveCount } from "./[game]/Lobby";
 
 export const dynamic = "force-dynamic";
@@ -28,15 +29,23 @@ const POPULAR = ["duel", "pool", "penalty", "bricks", "chessbot", "ludo", "sling
 
 const NEW = new Set(["duel"]);
 
+/** Hero copy for the featured game: the first shown game that has some. */
+const FEATURE: Record<string, { kicker: string; punch: string; cta: string }> = {
+  pool: { kicker: "Line up the shot.", punch: "Sink the 8.", cta: "Play 8-Ball Pool" },
+  duel: { kicker: "Steady hand.", punch: "Fire first.", cta: "Play Pistol Duel" },
+  penalty: { kicker: "Pick your corner.", punch: "Beat the keeper.", cta: "Take a penalty" },
+};
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
 export default async function GamesPage() {
   // Who's online is nice to have: the hub still works if the database is slow to answer.
   const activity: Record<string, Activity> = await getDb()
-    .then((db) => liveActivity(db))
+    .then((db) => liveActivity(db, SHOWN_ARCADE_KEYS))
     .catch(() => ({}));
   const live = (k: string) => (activity[k] ? activity[k].waiting + activity[k].playing : 0);
   const total = Object.values(activity).reduce((n, a) => n + a.waiting + a.playing, 0);
 
-  const trendingOrder = [...POPULAR].sort((a, b) => live(b) - live(a) || POPULAR.indexOf(a) - POPULAR.indexOf(b));
+  const trendingOrder = POPULAR.filter(isShownGame).sort((a, b) => live(b) - live(a) || POPULAR.indexOf(a) - POPULAR.indexOf(b));
   const hot = new Set(trendingOrder.slice(0, 4));
 
   const item = (k: string): PosterItem => {
@@ -55,9 +64,14 @@ export default async function GamesPage() {
       badge,
     };
   };
-  const all = ["ludo", ...ARCADE_KEYS].map(item);
+  const all = SHOWN_GAMES.map(item);
   const byId = (k: string) => all.find((i) => i.id === `game:${k}`)!;
-  const FeaturedArt = POSTER_ART.pool;
+  const featuredKey = SHOWN_GAMES.find((k) => FEATURE[k]) ?? SHOWN_GAMES[0];
+  const feature = FEATURE[featuredKey] ?? { kicker: "Play now.", punch: "Win the week.", cta: "Play now" };
+  const FeaturedArt = POSTER_ART[featuredKey as keyof typeof POSTER_ART];
+  const countWord = NUMBER_WORDS[SHOWN_GAMES.length] ?? String(SHOWN_GAMES.length);
+  // With only a handful of games, one row reads better than trending plus categories.
+  const fewGames = SHOWN_GAMES.length <= 4;
 
   return (
     <div className="flex flex-col gap-8">
@@ -68,14 +82,14 @@ export default async function GamesPage() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lilac">Featured game</p>
             <h1 className="mt-2 text-3xl leading-tight sm:text-5xl">
-              Line up the shot. <span className="text-gradient">Sink the 8.</span>
+              {feature.kicker} <span className="text-gradient">{feature.punch}</span>
             </h1>
             <p className="mt-3 max-w-md text-white/80">
-              Sixteen games we built ourselves. Clear a stage to unlock the next, play real people online, and climb the
+              {countWord} {SHOWN_GAMES.length === 1 ? "game" : "games"} we built ourselves. Clear a stage to unlock the next, play real people online, and climb the
               leaderboards.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link href="/play/pool" className="btn-primary">Play 8-Ball Pool</Link>
+              <Link href={`/play/${featuredKey}`} className="btn-primary">{feature.cta}</Link>
               <a href="#trending" className="btn-secondary">Browse games</a>
             </div>
             <LiveCount
@@ -87,20 +101,30 @@ export default async function GamesPage() {
           <div className="relative mx-auto hidden w-56 sm:block">
             <div className="absolute inset-6 rounded-full bg-mint/30 blur-3xl" aria-hidden />
             <div className="relative animate-[drift_9s_ease-in-out_infinite_alternate]">
-              <FeaturedArt />
+              {FeaturedArt ? <FeaturedArt /> : null}
             </div>
           </div>
         </div>
       </section>
 
       <FavoritesRow items={all} />
-      <PosterRow id="trending" title="Trending" icon={<span aria-hidden>🔥</span>} items={trendingOrder.map(byId)} />
-      <PosterRow title="Board and table games" icon={<span aria-hidden>♟️</span>} items={["ludo", ...BOARD].map(byId)} />
-      <PosterRow
-        title="Arcade and puzzles"
-        icon={<span aria-hidden>🕹️</span>}
-        items={ARCADE_KEYS.filter((k) => !BOARD.includes(k)).map(byId)}
-      />
+      {fewGames ? (
+        <PosterRow id="trending" title="Our games" icon={<span aria-hidden>🎮</span>} items={all} />
+      ) : (
+        <>
+          <PosterRow id="trending" title="Trending" icon={<span aria-hidden>🔥</span>} items={trendingOrder.map(byId)} />
+          <PosterRow
+            title="Board and table games"
+            icon={<span aria-hidden>♟️</span>}
+            items={["ludo", ...BOARD].filter(isShownGame).map(byId)}
+          />
+          <PosterRow
+            title="Arcade and puzzles"
+            icon={<span aria-hidden>🕹️</span>}
+            items={SHOWN_ARCADE_KEYS.filter((k) => !BOARD.includes(k)).map(byId)}
+          />
+        </>
+      )}
 
       <section className="reveal grid gap-3 text-sm sm:grid-cols-3">
         {[

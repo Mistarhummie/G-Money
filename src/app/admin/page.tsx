@@ -4,7 +4,8 @@ import { ActionForm } from "@/components/ActionForm";
 import { Card, StatusBadge, gameName, kes, nairobiTime } from "@/components/ui";
 import { getDb } from "@/db";
 import { disputes, evidence, gameSessions, matches, products, tournaments, users } from "@/db/schema";
-import { ARCADE, ARCADE_KEYS } from "@/lib/games/arcade";
+import { ARCADE } from "@/lib/games/arcade";
+import { SHOWN_ARCADE_KEYS } from "@/lib/games/visible";
 import { formatFace } from "@/lib/shop/pricing";
 import { config } from "@/lib/config";
 import { requireAdmin } from "@/lib/session";
@@ -250,7 +251,7 @@ export default async function AdminPage() {
                 <option value="efootball">eFootball (bracket)</option>
                 <option value="eafc">EA SPORTS FC (bracket)</option>
                 <option value="chess">Chess via Lichess (bracket)</option>
-                {ARCADE_KEYS.map((k) => (
+                {SHOWN_ARCADE_KEYS.map((k) => (
                   <option key={k} value={k}>
                     {ARCADE[k].name} (ours, leaderboard)
                   </option>

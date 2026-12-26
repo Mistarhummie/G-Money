@@ -8,6 +8,7 @@ import { myProgress, stageBoard, unlockedStages } from "@/lib/arcade";
 import { isQuick, kindOf, liveActivity, myChallenges, openChallenges, STAKE_FEE_PERCENT, STAKES } from "@/lib/challenges";
 import { config } from "@/lib/config";
 import { ARCADE, isArcadeKey } from "@/lib/games/arcade";
+import { isShownGame } from "@/lib/games/visible";
 import { getCurrentUser } from "@/lib/session";
 import { GameRunner } from "./GameRunner";
 import { NewChallengeForm, PlayOnline } from "./Lobby";
@@ -21,7 +22,7 @@ export default async function PlayGamePage({
 }) {
   const { game: key } = await params;
   const { t: tournamentId } = await searchParams;
-  if (!isArcadeKey(key)) notFound();
+  if (!isArcadeKey(key) || !isShownGame(key)) notFound();
   const game = ARCADE[key];
   const db = await getDb();
   const user = await getCurrentUser();
