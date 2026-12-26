@@ -42,9 +42,17 @@ export default async function ChallengePage({ params }: { params: Promise<{ id: 
           ranking={game.ranking}
           scoreLabel={game.scoreLabel}
           kind={game.kind}
+          siteKey={view.canCancel ? process.env.SITE_PASSWORD || undefined : undefined}
         />
-      ) : (
+      ) : view.status !== "open" ? (
         <Link href={`/login?next=/challenge/${id}`} className="btn-primary text-center">Sign in to play</Link>
+      ) : (
+        <div className="flex flex-col gap-2 rounded-xl border border-mint/30 bg-mint/10 p-4 text-center">
+          <p>
+            <strong>{view.creator}</strong> invited you to play{view.stakeKes > 0 ? ` for KES ${view.stakeKes.toLocaleString()}` : ""}.
+          </p>
+          <Link href={`/login?next=/challenge/${id}`} className="btn-primary">Join to play</Link>
+        </div>
       )}
     </div>
   );

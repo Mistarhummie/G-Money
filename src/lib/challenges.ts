@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { challenges, gameSessions, users, type Challenge, type GameSession, type User } from "@/db/schema";
+import { challenges, gameSessions, lobbyMessages, users, type Challenge, type GameSession, type User } from "@/db/schema";
 import { config } from "./config";
 import { LIVE_GONE_MS, LIVE_LIMIT_MS, LIVE_SUBMIT_WAIT_MS } from "./live-rules";
 import { UserError } from "./errors";
@@ -219,7 +219,7 @@ export function sideOf(c: Challenge, userId: string): 0 | 1 | null {
 export async function createChallenge(
   db: Db,
   user: User,
-  input: { game: string; stage?: number; opponent?: string; stake?: number },
+  input: { game: string; stage?: number; opponent?: string; stake?: number; linkOnly?: boolean },
 ): Promise<Challenge> {
   checkPlayer(user);
   if (!isArcadeKey(input.game)) throw new UserError("Unknown game");
@@ -229,7 +229,8 @@ export async function createChallenge(
   if (!(stage >= 1 && stage <= game.stages.length)) throw new UserError("Unknown stage");
 
   let invitedUserId: string | null = null;
-  const name = input.opponent?.trim().replace(/^@/, "");
+  const linkOnly = !!input.linkOnly;
+  const name = linkOnly ? "" : input.opponent?.trim().replace(/^@/, "");
   if (name) {
     const [other] = await db.select().from(users).where(sql`lower(${users.username}) = lower(${name})`);
     if (!other) throw new UserError(`No player called ${name}`);
@@ -242,8 +243,12 @@ export async function createChallenge(
 
   const [created] = await db
     .insert(challenges)
-    .values({ game: game.key, kind, stage, seed: randomInt(1, 2 ** 31), createdBy: user.id, invitedUserId, stakeKes })
+    .values({ game: game.key, kind, stage, seed: randomInt(1, 2 ** 31), createdBy: user.id, invitedUserId, stakeKes, linkOnly })
     .returning();
+  // A match open to anyone goes up in the game's lobby chat, where others can join it.
+  if (!invitedUserId && !linkOnly) {
+    await db.insert(lobbyMessages).values({ game: game.key, userId: user.id, challengeId: created.id });
+  }
   return created;
 }
 
@@ -336,7 +341,9 @@ export async function quickMatch(
     const [other] = await tx
       .select()
       .from(challenges)
-      .where(and(here, isNull(challenges.invitedUserId), ne(challenges.createdBy, user.id), gte(challenges.lastMoveAt, fresh)))
+      .where(
+        and(here, isNull(challenges.invitedUserId), eq(challenges.linkOnly, false), ne(challenges.createdBy, user.id), gte(challenges.lastMoveAt, fresh)),
+      )
       .orderBy(asc(challenges.createdAt))
       .limit(1)
       .for("update", { skipLocked: true });
@@ -449,7 +456,7 @@ export async function liveActivity(db: Db, games: readonly ArcadeKey[] = ARCADE_
     .select({
       game: challenges.game,
       stage: challenges.stage,
-      waiting: sql<number>`count(distinct ${challenges.createdBy}) filter (where ${challenges.status} = 'open' and ${challenges.invitedUserId} is null and ${challenges.lastMoveAt} >= ${waitingSince})::int`,
+      waiting: sql<number>`count(distinct ${challenges.createdBy}) filter (where ${challenges.status} = 'open' and ${challenges.invitedUserId} is null and not ${challenges.linkOnly} and ${challenges.lastMoveAt} >= ${waitingSince})::int`,
       playing: sql<number>`count(*) filter (where ${challenges.status} = 'active' and ((${challenges.kind} = 'turns' and ${challenges.lastMoveAt} >= ${turnsSince}) or (${challenges.kind} = 'race' and ${challenges.lastMoveAt} >= ${raceSince}) or (${challenges.kind} = 'live' and ${challenges.lastMoveAt} >= ${liveSince})))::int`,
     })
     .from(challenges)
@@ -666,6 +673,7 @@ export async function openChallenges(db: Db, game: string, viewer: User | null, 
         eq(challenges.status, "open"),
         sql`${challenges.createdAt} > ${new Date(now.getTime() - OPEN_FOR_MS)}`,
         viewer ? or(isNull(challenges.invitedUserId), eq(challenges.invitedUserId, viewer.id)) : isNull(challenges.invitedUserId),
+        eq(challenges.linkOnly, false),
         viewer ? ne(challenges.createdBy, viewer.id) : undefined,
         notAbandonedSql(now),
       ),
@@ -717,6 +725,8 @@ export type ChallengeView = {
   names: [string, string];
   creator: string;
   invited: string | null;
+  /** An invite link for a friend: anyone holding the link may accept. */
+  linkOnly: boolean;
   mySide: 0 | 1 | null;
   canAccept: boolean;
   canCancel: boolean;
@@ -792,6 +802,7 @@ export async function challengeView(db: Db, c: Challenge, viewer: User | null, n
     names,
     creator: nameFor(c.createdBy) ?? "Player",
     invited: nameFor(c.invitedUserId),
+    linkOnly: c.linkOnly,
     mySide,
     canAccept:
       !!viewer && c.status === "open" && c.createdBy !== viewer.id && (!c.invitedUserId || c.invitedUserId === viewer.id),

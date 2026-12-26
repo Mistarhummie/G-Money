@@ -288,6 +288,9 @@ export const challenges = pgTable(
       .references(() => users.id),
     // Only this player may accept. Null means anyone can.
     invitedUserId: text("invited_user_id").references(() => users.id),
+    // An invite link sent to a friend: kept out of the open list, the lobby chat and matchmaking.
+    // Anyone holding the link may accept.
+    linkOnly: boolean("link_only").notNull().default(false),
     // Side 0 moves first. Sides are drawn at random when the challenge is accepted.
     side0Id: text("side0_id").references(() => users.id),
     side1Id: text("side1_id").references(() => users.id),
@@ -310,6 +313,31 @@ export const challenges = pgTable(
   },
   (t) => [index("challenges_game_status_idx").on(t.game, t.status)],
 );
+
+// ---------------------------------------------------------------- lobby chat
+
+/**
+ * One chatroom per game, shown in its lobby. A row is either a player's message (body) or a match card
+ * (challengeId) posted when someone creates an open match, which others join from the chat.
+ */
+export const lobbyMessages = pgTable(
+  "lobby_messages",
+  {
+    id: id(),
+    game: text("game").$type<ArcadeKey>().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    body: text("body"),
+    challengeId: text("challenge_id").references(() => challenges.id),
+    createdAt: createdAt(),
+    // Taken down by its writer or an admin.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("lobby_messages_game_created_idx").on(t.game, t.createdAt)],
+);
+
+export type LobbyMessage = typeof lobbyMessages.$inferSelect;
 
 // ---------------------------------------------------------------- Ludo
 

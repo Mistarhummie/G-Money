@@ -11,7 +11,10 @@ import { ARCADE, isArcadeKey } from "@/lib/games/arcade";
 import { isShownGame } from "@/lib/games/visible";
 import { getCurrentUser } from "@/lib/session";
 import { GameRunner } from "./GameRunner";
-import { NewChallengeForm, PlayOnline } from "./Lobby";
+import { InviteFriend } from "./InviteFriend";
+import { PlayOnline } from "./Lobby";
+import { LobbyChat } from "./LobbyChat";
+import { chatRoom } from "@/lib/lobby-chat";
 
 export default async function PlayGamePage({
   params,
@@ -36,6 +39,7 @@ export default async function PlayGamePage({
   const open = t ? [] : await openChallenges(db, key, user);
   const mine = user && !t ? await myChallenges(db, user, key) : [];
   const activity = t ? null : (await liveActivity(db, [key]))[key];
+  const chat = t ? null : await chatRoom(db, key, user);
   const staking = config.testFunds() ? { stakes: STAKES, feePercent: STAKE_FEE_PERCENT } : null;
   const statusText: Record<string, string> = { open: "Waiting", active: "In play", finished: "Finished" };
   const fmt = (row: { bestScore: number | null; bestTimeMs: number | null }) =>
@@ -116,18 +120,11 @@ export default async function PlayGamePage({
 
       {!t && (
         <Card>
-          <h2 className="font-semibold">Play a friend</h2>
-          <p className="mb-3 text-sm text-white/60">
-            {liveKind
-              ? `Send a friend a challenge and duel live, each on your own phone.${staking ? "" : " Free to play."}`
-              : race
-              ? `You both get the same board, one go each. The better result wins.${staking ? "" : " Free to play."}`
-              : `Take turns on one board, 2 minutes a move.${staking ? "" : " Free to play."}`}
-          </p>
+          <h2 className="mb-3 font-semibold">Play a friend</h2>
           {user ? (
-            <NewChallengeForm game={key} stages={game.stages} race={race} staking={staking} />
+            <InviteFriend game={key} staking={staking} />
           ) : (
-            <Link href={`/login?next=/play/${key}`} className="text-sm text-emerald-300 underline">Sign in to challenge someone</Link>
+            <Link href={`/login?next=/play/${key}`} className="text-sm text-emerald-300 underline">Sign in to play a friend</Link>
           )}
           {open.length > 0 && (
             <>
@@ -181,6 +178,10 @@ export default async function PlayGamePage({
             </>
           )}
         </Card>
+      )}
+
+      {chat && (
+        <LobbyChat game={key} gameName={game.name} initial={chat} signedIn={!!user} isAdmin={!!user?.isAdmin} staking={staking} />
       )}
 
       {progress.length > 0 && (

@@ -18,6 +18,7 @@ import type { ChallengeView } from "@/lib/challenges";
 import type { ArcadeKey, Stage } from "@/lib/games/arcade/types";
 import { GameRunner } from "@/app/play/[game]/GameRunner";
 import { LiveDuel } from "./LiveDuel";
+import { ShareInvite } from "./ShareInvite";
 
 type Props = {
   initial: ChallengeView;
@@ -27,6 +28,8 @@ type Props = {
   ranking: "score" | "time";
   scoreLabel: string;
   kind: "solo" | "versus";
+  /** Test sites: the site password, put in invite links so a friend gets straight in. */
+  siteKey?: string;
 };
 
 type Live = { score: number; detail?: string };
@@ -37,7 +40,7 @@ const COUNTDOWN_MS = 4500;
 /** Live progress goes to the server at most this often. */
 const PROGRESS_EVERY_MS = 1500;
 
-export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, kind }: Props) {
+export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, kind, siteKey }: Props) {
   const router = useRouter();
   const [view, setViewRaw] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +159,6 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
   const left = view.deadline ? Math.max(0, Math.ceil((view.deadline - serverNow) / 1000)) : null;
   const clock = left == null ? "" : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${left}s`;
   const myTurn = view.status === "active" && view.kind === "turns" && view.mySide === view.turn;
-  const shareUrl = typeof window === "undefined" ? "" : `${window.location.origin}/challenge/${view.id}`;
   const iCreated = view.canCancel && view.mySide === null && !view.canAccept;
   const showRunner = view.kind === "race" && view.mySide !== null && ((view.status === "active" && !view.iStarted) || inRound);
 
@@ -186,16 +188,10 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
         <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
           {iCreated ? (
             <>
-              <p>
-                Waiting for {view.invited ? <strong>{view.invited}</strong> : "someone"} to accept. This page updates by itself.
+              <p className="mb-3">
+                Waiting for {view.invited ? <strong>{view.invited}</strong> : view.linkOnly ? "your friend" : "someone"}…
               </p>
-              <p className="mt-2 text-white/60">Send this link to a friend so they can join:</p>
-              <div className="mt-1 flex gap-2">
-                <input readOnly value={shareUrl} className="input flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} />
-                <button type="button" className="btn-secondary" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
-                  Copy
-                </button>
-              </div>
+              <ShareInvite id={view.id} game={name} stakeKes={view.stakeKes} siteKey={siteKey} />
             </>
           ) : (
             <p>
