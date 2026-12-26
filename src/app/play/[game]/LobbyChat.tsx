@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { acceptChallengeAction } from "@/app/actions";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { deleteChatAction, newMatchAction, sendChatAction } from "@/app/chat-actions";
 import type { ChatMessage, ChatRoom } from "@/lib/lobby-chat";
@@ -226,6 +228,20 @@ export function LobbyChat({
 
 function MatchCard({ m }: { m: ChatMessage }) {
   const match = m.match!;
+  const router = useRouter();
+  const [joining, startJoin] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  // One tap: accepts the match (paying the entry) and opens it.
+  function join() {
+    setError(null);
+    startJoin(async () => {
+      const res = await acceptChallengeAction(match.id);
+      if (res.error) return setError(res.error);
+      router.push(`/challenge/${match.id}`);
+    });
+  }
+
   const entry = match.stakeKes > 0 ? `KES ${match.stakeKes.toLocaleString()} · win KES ${match.prizeKes.toLocaleString()}` : "Free";
   const badge: Record<typeof match.state, string> = {
     open: "Open",
@@ -242,11 +258,12 @@ function MatchCard({ m }: { m: ChatMessage }) {
       <div className="min-w-0">
         <p className="font-semibold">🎮 {match.mine ? "Your match" : m.user}</p>
         <p className="text-xs text-white/60">{entry}</p>
+        {error && <p className="text-xs text-red-400">{error}</p>}
       </div>
       {match.canJoin ? (
-        <Link href={`/challenge/${match.id}`} className="btn-primary shrink-0 px-3 py-1.5 text-sm">
-          Join
-        </Link>
+        <button type="button" onClick={join} disabled={joining} className="btn-primary shrink-0 px-3 py-1.5 text-sm">
+          {joining ? "…" : "Join"}
+        </button>
       ) : match.mine && match.state === "open" ? (
         <Link href={`/challenge/${match.id}`} className="shrink-0 text-xs text-mint underline">
           Waiting…
