@@ -10,7 +10,10 @@ import { matchStage } from "@/lib/games/match-setup";
 import { isShownGame } from "@/lib/games/visible";
 import { getCurrentUser } from "@/lib/session";
 import { GameRunner } from "./GameRunner";
+import { InviteFriend } from "./InviteFriend";
 import { PlayOnline } from "./Lobby";
+import { LobbyChat } from "./LobbyChat";
+import { chatRoom } from "@/lib/lobby-chat";
 
 /**
  * A game's page: just Demo (free practice) and Play (a real person online, for an entry).
@@ -60,6 +63,7 @@ export default async function PlayGamePage({
 
   const activity = (await liveActivity(db, [key]))[key];
   const staking = config.testFunds() ? { stakes: STAKES, feePercent: STAKE_FEE_PERCENT } : null;
+  const chat = await chatRoom(db, key, user);
 
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4">
@@ -88,6 +92,25 @@ export default async function PlayGamePage({
         </span>
         <span className="shrink-0 font-semibold text-mint">Try it →</span>
       </Link>
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+        <h2 className="font-semibold">👥 Play a friend</h2>
+        {user ? (
+          <InviteFriend game={key} stage={matchStage(key)} staking={staking} />
+        ) : (
+          <Link href={`/login?next=/play/${key}`} className="btn-secondary text-center text-sm">Sign in</Link>
+        )}
+      </section>
+
+      <LobbyChat
+        game={key}
+        gameName={game.name}
+        stage={matchStage(key)}
+        initial={chat}
+        signedIn={!!user}
+        isAdmin={!!user?.isAdmin}
+        staking={staking}
+      />
     </div>
   );
 }

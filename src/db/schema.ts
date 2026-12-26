@@ -184,6 +184,8 @@ export const gameSessions = pgTable(
     challengeId: text("challenge_id"),
     // Set for one level of a weekly leaderboard run.
     runId: text("run_id"),
+    // Set for a match against the bot (bot_matches).
+    botMatchId: text("bot_match_id"),
     // Leaderboard points this level earned (runs only).
     points: integer("points"),
     seed: bigint("seed", { mode: "number" }).notNull(),
@@ -288,6 +290,9 @@ export const challenges = pgTable(
       .references(() => users.id),
     // Only this player may accept. Null means anyone can.
     invitedUserId: text("invited_user_id").references(() => users.id),
+    // An invite link sent to a friend: kept out of the open list, the lobby chat and matchmaking.
+    // Anyone holding the link may accept.
+    linkOnly: boolean("link_only").notNull().default(false),
     // Side 0 moves first. Sides are drawn at random when the challenge is accepted.
     side0Id: text("side0_id").references(() => users.id),
     side1Id: text("side1_id").references(() => users.id),
@@ -310,6 +315,60 @@ export const challenges = pgTable(
   },
   (t) => [index("challenges_game_status_idx").on(t.game, t.status)],
 );
+
+// ---------------------------------------------------------------- matches against the bot
+
+export type BotMatchStatus = "playing" | "won" | "lost" | "draw";
+
+/**
+ * A "Play" match against the bot, offered when no real player joins in time. On test sites it carries the
+ * entry the player picked: taken when the match starts, prize paid by the house if the player wins.
+ */
+export const botMatches = pgTable(
+  "bot_matches",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    game: text("game").$type<ArcadeKey>().notNull(),
+    stakeKes: integer("stake_kes").notNull().default(0),
+    // Race games: the score to beat, fixed when the match starts. Null when the computer plays the board (Pistol Duel).
+    botScore: integer("bot_score"),
+    status: text("status").$type<BotMatchStatus>().notNull().default("playing"),
+    prizeKes: integer("prize_kes").notNull().default(0),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("bot_matches_user_status_idx").on(t.userId, t.status)],
+);
+
+export type BotMatch = typeof botMatches.$inferSelect;
+
+// ---------------------------------------------------------------- lobby chat
+
+/**
+ * One chatroom per game, shown in its lobby. A row is either a player's message (body) or a match card
+ * (challengeId) posted when someone creates an open match, which others join from the chat.
+ */
+export const lobbyMessages = pgTable(
+  "lobby_messages",
+  {
+    id: id(),
+    game: text("game").$type<ArcadeKey>().notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    body: text("body"),
+    challengeId: text("challenge_id").references(() => challenges.id),
+    createdAt: createdAt(),
+    // Taken down by its writer or an admin.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("lobby_messages_game_created_idx").on(t.game, t.createdAt)],
+);
+
+export type LobbyMessage = typeof lobbyMessages.$inferSelect;
 
 // ---------------------------------------------------------------- Ludo
 

@@ -20,6 +20,7 @@ import type { ChallengeView } from "@/lib/challenges";
 import type { ArcadeKey } from "@/lib/games/arcade/types";
 import { GameRunner } from "@/app/play/[game]/GameRunner";
 import { LiveDuel } from "./LiveDuel";
+import { ShareInvite } from "./ShareInvite";
 
 type Props = {
   initial: ChallengeView;
@@ -28,6 +29,8 @@ type Props = {
   ranking: "score" | "time";
   scoreLabel: string;
   kind: "solo" | "versus";
+  /** Test sites: the site password, put in invite links so a friend gets straight in. */
+  siteKey?: string;
 };
 
 type Live = { score: number; detail?: string };
@@ -38,7 +41,7 @@ const COUNTDOWN_MS = 4500;
 /** Live progress goes to the server at most this often. */
 const PROGRESS_EVERY_MS = 1500;
 
-export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: Props) {
+export function MatchClient({ initial, game, name, ranking, scoreLabel, kind, siteKey }: Props) {
   const router = useRouter();
   const [view, setViewRaw] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -157,7 +160,6 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: 
   const left = view.deadline ? Math.max(0, Math.ceil((view.deadline - serverNow) / 1000)) : null;
   const clock = left == null ? "" : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${left}s`;
   const myTurn = view.status === "active" && view.kind === "turns" && view.mySide === view.turn;
-  const shareUrl = typeof window === "undefined" ? "" : `${window.location.origin}/challenge/${view.id}`;
   const iCreated = view.canCancel && view.mySide === null && !view.canAccept;
   // Once your round is in (or the match is over) the board steps aside for both results and "Match again".
   const showRunner =
@@ -168,7 +170,7 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: 
     startTransition(async () => {
       const res = await cancelChallengeAction(view.id);
       if (res.error) return setError(res.error);
-      router.push(`/play/${game}/bot`);
+      router.push(`/play/${game}/bot${view.stakeKes ? `?stake=${view.stakeKes}` : ""}`);
     });
   }
 
@@ -187,7 +189,7 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: 
       {countdown && countdownLeft != null && <Countdown msLeft={countdownLeft} names={view.names} mySide={view.mySide} />}
 
       {view.status === "open" && view.quick && iCreated && (
-        <Searching waitedMs={serverNow - view.createdAt} stakeKes={view.stakeKes} pending={pending} onBot={playBot}>
+        <Searching waitedMs={serverNow - view.createdAt} stakeKes={view.stakeKes} prizeKes={view.prizeKes} pending={pending} onBot={playBot}>
           <button className="btn-secondary w-full" disabled={pending} onClick={() => act(() => cancelChallengeAction(view.id))}>
             Cancel
           </button>
@@ -198,16 +200,10 @@ export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: 
         <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
           {iCreated ? (
             <>
-              <p>
-                Waiting for {view.invited ? <strong>{view.invited}</strong> : "someone"} to accept. This page updates by itself.
+              <p className="mb-3">
+                Waiting for {view.invited ? <strong>{view.invited}</strong> : view.linkOnly ? "your friend" : "someone"}…
               </p>
-              <p className="mt-2 text-white/60">Send this link to a friend so they can join:</p>
-              <div className="mt-1 flex gap-2">
-                <input readOnly value={shareUrl} className="input flex-1 font-mono text-xs" onFocus={(e) => e.target.select()} />
-                <button type="button" className="btn-secondary" onClick={() => navigator.clipboard?.writeText(shareUrl)}>
-                  Copy
-                </button>
-              </div>
+              <ShareInvite id={view.id} game={name} stakeKes={view.stakeKes} siteKey={siteKey} />
             </>
           ) : (
             <p>
@@ -394,12 +390,14 @@ function MatchShell({ name, children }: { name: string; children: React.ReactNod
 function Searching({
   waitedMs,
   stakeKes,
+  prizeKes,
   pending,
   onBot,
   children,
 }: {
   waitedMs: number;
   stakeKes: number;
+  prizeKes: number;
   pending: boolean;
   onBot: () => void;
   children: React.ReactNode;
@@ -439,7 +437,7 @@ function Searching({
       </div>
       <div className="flex w-full max-w-xs flex-col gap-2">
         <button type="button" className="btn-secondary w-full" disabled={pending} onClick={onBot}>
-          🤖 Play {BOT_NAME} instead (free)
+          🤖 Play {BOT_NAME} instead{stakeKes > 0 ? ` · KES ${stakeKes.toLocaleString()}` : ""}
         </button>
         {children}
       </div>
@@ -449,10 +447,12 @@ function Searching({
             <p className="text-4xl" aria-hidden>🤖</p>
             <p className="text-lg font-bold">Nobody&apos;s free right now</p>
             <p className="text-sm text-white/70">
-              Play {BOT_NAME} instead? It&apos;s free{stakeKes > 0 ? `, your KES ${stakeKes.toLocaleString()} stays in your wallet` : ""}.
+              {stakeKes > 0
+                ? `Play ${BOT_NAME} for the same KES ${stakeKes.toLocaleString()} entry? Beat it to win KES ${prizeKes.toLocaleString()}.`
+                : `Play ${BOT_NAME} instead?`}
             </p>
             <button type="button" className="btn-primary py-3 text-base font-bold" disabled={pending} onClick={onBot}>
-              {pending ? "Loading…" : `Play ${BOT_NAME}`}
+              {pending ? "Loading…" : `Play ${BOT_NAME}${stakeKes > 0 ? ` · KES ${stakeKes.toLocaleString()}` : ""}`}
             </button>
             <button type="button" className="btn-secondary" onClick={() => setDeclinedAt(waitedMs)}>
               Keep waiting

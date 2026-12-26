@@ -8,6 +8,9 @@ import { ARCADE, isArcadeKey, type ArcadeKey } from "./games/arcade";
 import { matchStage } from "./games/match-setup";
 import { levelLimitMs, levelPoints } from "./games/weekly-rules";
 import { levelDeadlineMs, levelToStart, recordLevel } from "./weekly";
+import { settleBotRound } from "./bot-match";
+
+export { botScore } from "./bot-match";
 
 /** Stages a player may start: stage 1, and every stage after one they have cleared. */
 export async function unlockedStages(db: Db, userId: string, game: ArcadeKey): Promise<number> {
@@ -101,6 +104,8 @@ export type SessionResult = {
   detail?: string;
   /** Set when this result unlocked the next stage. */
   unlockedStage?: number;
+  /** A match against the bot: how it ended and what the player got back. */
+  bot?: import("./bot-match").BotOutcome;
   /** Weekly leaderboard runs: this level's points, the run's total, and what comes next. */
   run?: { points: number; total: number; over: boolean; nextStage: number | null };
 };
@@ -137,10 +142,11 @@ async function submitInTx(db: Db, user: User, sessionId: string, input: string, 
       .set({ finishedAt: now, timeMs, score, points, valid: verdict.valid, cleared: verdict.cleared, flagged: verdict.flagged, detail: verdict.detail ?? null })
       .where(eq(gameSessions.id, session.id));
     const run = session.runId ? await recordLevel(tx, session.runId, game.key, session.stage, verdict, points ?? 0, timeMs, now) : undefined;
+    const bot = session.botMatchId ? await settleBotRound(tx, session, { ...verdict, score }, now) : undefined;
 
     let unlockedStage: number | undefined;
     // Match rounds don't count towards stage progress: the stage was the challenger's pick.
-    if (verdict.valid && !verdict.flagged && !session.challengeId) {
+    if (verdict.valid && !verdict.flagged && !session.challengeId && !session.botMatchId) {
       const [prev] = await tx
         .select()
         .from(gameProgress)
@@ -163,7 +169,7 @@ async function submitInTx(db: Db, user: User, sessionId: string, input: string, 
       if (verdict.cleared && !prev?.clearedAt && session.stage < game.stages.length) unlockedStage = session.stage + 1;
     }
     return {
-      result: { valid: verdict.valid, cleared: verdict.cleared, score, timeMs, flagged: verdict.flagged, detail: verdict.detail, unlockedStage, run },
+      result: { valid: verdict.valid, cleared: verdict.cleared, score, timeMs, flagged: verdict.flagged, detail: verdict.detail, unlockedStage, run, bot },
       challengeId: session.challengeId,
     };
   });
@@ -193,31 +199,4 @@ export async function stageBoard(db: Db, game: ArcadeKey, stage: number, limit =
     )
     .orderBy(...(byScore ? [desc(gameProgress.bestScore), asc(gameProgress.bestTimeMs)] : [asc(gameProgress.bestTimeMs)]))
     .limit(limit);
-}
-
-/** Used when nobody has played the match setup yet: about what a decent first game scores. */
-const BOT_FALLBACK: Partial<Record<ArcadeKey, number>> = { blocks: 1800, darts: 190 };
-
-/**
- * The bot's result for a match against the bot in a race game (Block Stacker, Darts): it plays like a real
- * player, so its score is a recent real result on the same setup, nudged a little either way.
- * Games played against the computer (Pistol Duel) don't need this: the computer plays the match itself.
- */
-export async function botScore(db: Db, game: ArcadeKey): Promise<number> {
-  const recent = await db
-    .select({ score: gameSessions.score })
-    .from(gameSessions)
-    .where(
-      and(
-        eq(gameSessions.game, game),
-        eq(gameSessions.stage, matchStage(game)),
-        eq(gameSessions.valid, true),
-        eq(gameSessions.flagged, false),
-        sql`${gameSessions.finishedAt} is not null and ${gameSessions.score} > 0 and ${gameSessions.runId} is null`,
-      ),
-    )
-    .orderBy(desc(gameSessions.finishedAt))
-    .limit(100);
-  const pick = recent.length ? recent[randomInt(0, recent.length)].score! : (BOT_FALLBACK[game] ?? 100);
-  return Math.max(1, Math.round(pick * (0.85 + randomInt(0, 31) / 100)));
 }

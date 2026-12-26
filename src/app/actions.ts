@@ -9,7 +9,6 @@ import { users } from "@/db/schema";
 import { requestOtp, verifyOtp } from "@/lib/auth";
 import { UserError } from "@/lib/errors";
 import * as arcade from "@/lib/arcade";
-import { isArcadeKey } from "@/lib/games/arcade";
 import * as matches from "@/lib/challenges";
 import { endSession, getCurrentUser, requireAdmin, requireUser, startSession } from "@/lib/session";
 import * as tournaments from "@/lib/tournaments";
@@ -19,6 +18,7 @@ import { getSupplier } from "@/lib/shop/suppliers";
 import { orders } from "@/db/schema";
 import { joinWithUsername } from "@/lib/wallet";
 import * as weekly from "@/lib/weekly";
+import { startBotMatch, type BotStart } from "@/lib/bot-match";
 import * as money from "@/lib/wallet-payments";
 import { walletDeposits } from "@/db/schema";
 
@@ -220,12 +220,18 @@ export async function submitGameAction(sessionId: string, input: string): Promis
   }
 }
 
-/** A match against the bot (offered when nobody joins "Play online" in time): the score the bot got. Free, nothing staked. */
-export async function botScoreAction(game: string): Promise<{ score: number } | { error: string }> {
+/** Starts a match against the bot (offered when nobody joins "Play" in time), taking the entry on test sites. */
+export async function startBotMatchAction(game: string, stake: number): Promise<BotStart | { error: string }> {
   const user = await getCurrentUser();
   if (!user) return { error: "Sign in to play" };
-  if (!isArcadeKey(game)) return { error: "Unknown game" };
-  return { score: await arcade.botScore(await getDb(), game) };
+  try {
+    const res = await startBotMatch(await getDb(), user, { game, stake: Number(stake) || 0 });
+    revalidatePath("/wallet");
+    return res;
+  } catch (err) {
+    if (err instanceof UserError) return { error: err.message };
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------- weekly leaderboards

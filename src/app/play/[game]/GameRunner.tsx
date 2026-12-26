@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { startGameAction, submitGameAction } from "@/app/actions";
+import { startBotMatchAction, startGameAction, submitGameAction } from "@/app/actions";
 import { GameFrame, useGameFx } from "@/components/games/fx/GameFx";
 import { HowToPlay } from "@/components/games/guide/HowToPlay";
 import { aspectOf, GAME_COMPONENTS } from "@/components/games/registry";
@@ -32,13 +32,21 @@ type Props = {
   children?: ReactNode;
   /** Free practice: "Play again" right on the result card. */
   demo?: boolean;
-  /** A match against the bot: the bot's score in a race game, or null when the computer plays the board itself. */
-  bot?: { name: string; score: number | null } | null;
+  /** A match against the bot, for this entry (0 = free). Each start is a new match with a new entry. */
+  bot?: { name: string; stake: number } | null;
   /** More buttons for the result card, e.g. "Find a real player". */
   extraActions?: ReactNode;
 };
 
-type Result = { valid: boolean; cleared: boolean; score: number; timeMs: number; flagged: boolean; detail?: string };
+type Result = {
+  valid: boolean;
+  cleared: boolean;
+  score: number;
+  timeMs: number;
+  flagged: boolean;
+  detail?: string;
+  bot?: { status: "won" | "lost" | "draw"; stakeKes: number; prizeKes: number };
+};
 
 export function GameRunner({
   game,
@@ -63,6 +71,8 @@ export function GameRunner({
   const [session, setSession] = useState<{ id: string; seed: number; stage: number; startedAt: number } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Race games against the bot: the score to beat, fixed by the server when each match starts.
+  const [botScore, setBotScore] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   const [pending, startTransition] = useTransition();
   const Game = GAME_COMPONENTS[game];
@@ -78,8 +88,11 @@ export function GameRunner({
     setError(null);
     setResult(null);
     startTransition(async () => {
-      const res = await startGameAction(game, which, tournament?.id ?? null, challenge?.id ?? null);
+      const res = bot
+        ? await startBotMatchAction(game, bot.stake)
+        : await startGameAction(game, which, tournament?.id ?? null, challenge?.id ?? null);
       if ("error" in res) return setError(res.error);
+      if (bot && "botScore" in res) setBotScore(res.botScore as number | null);
       setStage(res.stage);
       setSession({ id: res.sessionId, seed: res.seed, stage: res.stage, startedAt: Date.now() });
       setNow(Date.now());
@@ -106,8 +119,9 @@ export function GameRunner({
   }
 
   const elapsed = session ? ((result ? result.timeMs : now - session.startedAt) / 1000).toFixed(1) : "0.0";
-  const outcome = result ? describe(result, { kind, ranking, scoreLabel, bot, tournament: !!tournament }) : null;
-  const label = bot ? `vs ${bot.name}` : demo ? "Demo" : tournament ? "Tournament attempt" : challenge ? "Your round" : "";
+  const botView = bot ? { name: bot.name, score: botScore } : null;
+  const outcome = result ? describe(result, { kind, ranking, scoreLabel, bot: botView, tournament: !!tournament }) : null;
+  const label = bot ? `vs ${bot.name}${botScore != null ? ` · beat ${botScore.toLocaleString()}` : ""}` : demo ? "Demo" : tournament ? "Tournament attempt" : challenge ? "Your round" : "";
 
   return (
     <div className="flex flex-col gap-4">
@@ -127,7 +141,7 @@ export function GameRunner({
               <p className="text-2xl font-black">{outcome.title}</p>
               {outcome.text && <p className="text-sm text-white/75">{outcome.text}</p>}
               <button onClick={() => start(stage)} disabled={pending} className="btn-primary py-3 text-base font-bold">
-                {pending ? "Loading…" : bot ? "Play the bot again" : "Play again"}
+                {pending ? "Loading…" : bot ? `Play again${bot.stake ? ` · KES ${bot.stake.toLocaleString()}` : ""}` : "Play again"}
               </button>
               {extraActions}
             </div>
@@ -143,7 +157,7 @@ export function GameRunner({
         ) : (
           <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-gradient-to-br from-emerald-500/10 via-sky-500/5 to-fuchsia-500/10 p-6 text-center text-white/70">
             {error && <p className="text-sm text-red-400">{error}</p>}
-            {bot && <p className="text-sm">{bot.score != null ? `${bot.name} scored ${bot.score.toLocaleString()} ${scoreLabel}. Beat it!` : `${bot.name} is ready.`}</p>}
+            {bot && <p className="text-sm">{bot.stake ? `Entry KES ${bot.stake.toLocaleString()}` : `${bot.name} is ready.`}</p>}
             {!(challenge && autoStart) && (
               <button onClick={() => start(stage)} disabled={pending} className="btn-primary px-8 py-3 text-base font-bold">
                 {pending ? "Loading…" : challenge ? "Start my round" : "Start"}
@@ -168,8 +182,19 @@ type Outcome = { title: string; text: string; good: boolean; tone: "great" | "wa
 /** What the result card says. */
 function describe(
   r: Result,
-  o: { kind: "solo" | "versus"; ranking: "score" | "time"; scoreLabel: string; bot: Props["bot"]; tournament: boolean },
+  o: { kind: "solo" | "versus"; ranking: "score" | "time"; scoreLabel: string; bot: { name: string; score: number | null } | null; tournament: boolean },
 ): Outcome {
+  if (r.bot) {
+    // The server settled the match; its verdict and payout are what count.
+    const money =
+      r.bot.stakeKes === 0 ? "" : r.bot.status === "won" ? ` +KES ${r.bot.prizeKes.toLocaleString()}` : r.bot.status === "draw" ? " Entry back." : "";
+    const b = o.bot?.score;
+    const vs = b != null ? `${r.score.toLocaleString()} vs ${b.toLocaleString()}.` : "";
+    const name = o.bot?.name ?? "The bot";
+    if (r.bot.status === "won") return { title: "You won! 🏆", text: `${vs}${money}`.trim(), good: true, tone: "great" };
+    if (r.bot.status === "draw") return { title: "Draw", text: `${vs}${money}`.trim(), good: false, tone: "info" };
+    return { title: `${name} wins`, text: (r.valid ? vs : (r.detail ?? "")).trim(), good: false, tone: "warn" };
+  }
   if (!r.valid) return { title: "Didn't count", text: r.detail ?? "", good: false, tone: "bad" };
   const flag = r.flagged ? " It was flagged for review because it looked faster than a person can play." : "";
   const score = o.ranking === "score" ? `${r.score.toLocaleString()} ${o.scoreLabel}` : `${(r.timeMs / 1000).toFixed(1)}s`;
