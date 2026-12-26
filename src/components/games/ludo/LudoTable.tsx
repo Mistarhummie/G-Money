@@ -133,7 +133,7 @@ function WaitingRoom({ view, act, pending }: { view: LudoView; act: Act; pending
             {people} of {view.size} seated. The game starts by itself when the table is full.
           </p>
         </div>
-        <HowToPlay game="ludo" name="Ludo" stages={LUDO_STAGES} pvp="ludo" />
+        <HowToPlay game="ludo" name="Ludo" pvp="ludo" />
       </div>
       <ul className="grid grid-cols-2 gap-2">
         {view.seats.map((s, i) => {
@@ -406,7 +406,7 @@ function LudoPlay({ view, log, act, offset }: { view: LudoView; log: string[]; a
     <>
       <GameFrame
         aspect={0.8}
-        help={<HowToPlay game="ludo" name="Ludo" stages={LUDO_STAGES} pvp="ludo" />}
+        help={<HowToPlay game="ludo" name="Ludo" pvp="ludo" />}
         toolbar={
           <span className={`text-sm ${myTurn ? "font-semibold text-emerald-300" : "text-white/70"}`}>
             {status}

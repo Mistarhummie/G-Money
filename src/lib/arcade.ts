@@ -5,6 +5,7 @@ import { challenges, entries, gameProgress, gameSessions, tournaments, users, ty
 import { afterRaceRound, RACE_WINDOW_MS } from "./challenges";
 import { UserError } from "./errors";
 import { ARCADE, isArcadeKey, type ArcadeKey } from "./games/arcade";
+import { matchStage } from "./games/match-setup";
 import { levelLimitMs, levelPoints } from "./games/weekly-rules";
 import { levelDeadlineMs, levelToStart, recordLevel } from "./weekly";
 
@@ -75,8 +76,11 @@ export async function startSession(
       stage = t.stage;
     } else {
       if (!(stage >= 1 && stage <= game.stages.length)) throw new UserError("Unknown stage");
-      const unlocked = await unlockedStages(tx as unknown as Db, user.id, game.key);
-      if (stage > unlocked) throw new UserError(`Clear stage ${stage - 1} first`);
+      // Demo always plays the game's one match setup; other stages still unlock in order.
+      if (stage !== matchStage(game.key)) {
+        const unlocked = await unlockedStages(tx as unknown as Db, user.id, game.key);
+        if (stage > unlocked) throw new UserError(`Clear stage ${stage - 1} first`);
+      }
     }
     // Seeds come from the server so nobody can practise their tournament board in advance.
     const seed = randomInt(1, 2 ** 31);
@@ -189,4 +193,31 @@ export async function stageBoard(db: Db, game: ArcadeKey, stage: number, limit =
     )
     .orderBy(...(byScore ? [desc(gameProgress.bestScore), asc(gameProgress.bestTimeMs)] : [asc(gameProgress.bestTimeMs)]))
     .limit(limit);
+}
+
+/** Used when nobody has played the match setup yet: about what a decent first game scores. */
+const BOT_FALLBACK: Partial<Record<ArcadeKey, number>> = { blocks: 1800, darts: 190 };
+
+/**
+ * The bot's result for a match against the bot in a race game (Block Stacker, Darts): it plays like a real
+ * player, so its score is a recent real result on the same setup, nudged a little either way.
+ * Games played against the computer (Pistol Duel) don't need this: the computer plays the match itself.
+ */
+export async function botScore(db: Db, game: ArcadeKey): Promise<number> {
+  const recent = await db
+    .select({ score: gameSessions.score })
+    .from(gameSessions)
+    .where(
+      and(
+        eq(gameSessions.game, game),
+        eq(gameSessions.stage, matchStage(game)),
+        eq(gameSessions.valid, true),
+        eq(gameSessions.flagged, false),
+        sql`${gameSessions.finishedAt} is not null and ${gameSessions.score} > 0 and ${gameSessions.runId} is null`,
+      ),
+    )
+    .orderBy(desc(gameSessions.finishedAt))
+    .limit(100);
+  const pick = recent.length ? recent[randomInt(0, recent.length)].score! : (BOT_FALLBACK[game] ?? 100);
+  return Math.max(1, Math.round(pick * (0.85 + randomInt(0, 31) / 100)));
 }

@@ -20,6 +20,7 @@ const timeOf = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-di
 export function LobbyChat({
   game,
   gameName,
+  stage,
   initial,
   signedIn,
   isAdmin,
@@ -27,6 +28,8 @@ export function LobbyChat({
 }: {
   game: string;
   gameName: string;
+  /** The one setup this game's matches are played on. */
+  stage: number;
   initial: ChatRoom;
   signedIn: boolean;
   isAdmin: boolean;
@@ -36,7 +39,9 @@ export function LobbyChat({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<{ mode: "post" } | { mode: "challenge"; name: string } | null>(null);
-  const [stake, setStake] = useState(0);
+  // Online matches always have an entry where stakes are on; free where they are off.
+  const entries = staking ? staking.stakes.filter((s) => s > 0) : [];
+  const [stake, setStake] = useState(entries[0] ?? 0);
   const [pending, startTransition] = useTransition();
   const listRef = useRef<HTMLDivElement>(null);
   const stuckToBottom = useRef(true);
@@ -105,6 +110,7 @@ export function LobbyChat({
     startTransition(async () => {
       const res = await newMatchAction({
         game,
+        stage,
         stake,
         mode: panel.mode,
         opponent: panel.mode === "challenge" ? panel.name : undefined,
@@ -192,7 +198,7 @@ export function LobbyChat({
               <p className="font-semibold">
                 {panel.mode === "post" ? "New match" : `Challenge ${panel.name}`}
               </p>
-              {staking && <StakePicker stakes={staking.stakes} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
+              {staking && <StakePicker stakes={entries} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
               <div className="flex gap-2">
                 <button type="button" className="btn-primary flex-1" disabled={pending} onClick={createMatch}>
                   {pending ? "Creating…" : panel.mode === "post" ? "Post match" : "Challenge"}

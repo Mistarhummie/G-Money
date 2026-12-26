@@ -318,6 +318,8 @@ export async function quickMatch(
   const stage = kind === "race" ? Math.trunc(Number(input.stage ?? 1)) : 1;
   if (!(stage >= 1 && stage <= game.stages.length)) throw new UserError("Unknown stage");
   const stakeKes = parseStake(input.stake);
+  // On the test site online matches are always played for an entry; free play is Demo or the bot.
+  if (config.testFunds() && stakeKes === 0) throw new UserError("Pick an entry amount to play online");
   await checkFunds(db, user, stakeKes);
   const fresh = new Date(now.getTime() - WAITING_STALE_MS);
 

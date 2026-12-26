@@ -7,8 +7,10 @@ import { StakePicker } from "./Lobby";
 type StakeOptions = { stakes: readonly number[]; feePercent: number } | null;
 
 /** Play a friend: make an invite link to send them, or challenge them by username. */
-export function InviteFriend({ game, staking }: { game: string; staking: StakeOptions }) {
-  const [stake, setStake] = useState(0);
+export function InviteFriend({ game, stage, staking }: { game: string; stage: number; staking: StakeOptions }) {
+  // Online matches always have an entry where stakes are on; free where they are off.
+  const entries = staking ? staking.stakes.filter((s) => s > 0) : [];
+  const [stake, setStake] = useState(entries[0] ?? 0);
   const [opponent, setOpponent] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -16,14 +18,14 @@ export function InviteFriend({ game, staking }: { game: string; staking: StakeOp
   function go(mode: "invite" | "challenge") {
     setError(null);
     startTransition(async () => {
-      const res = await newMatchAction({ game, stake, mode, opponent });
+      const res = await newMatchAction({ game, stage, stake, mode, opponent });
       if (res?.error) setError(res.error);
     });
   }
 
   return (
     <div className="flex flex-col gap-3 text-sm">
-      {staking && <StakePicker stakes={staking.stakes} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
+      {staking && <StakePicker stakes={entries} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
       <button type="button" className="btn-primary" disabled={pending} onClick={() => go("invite")}>
         🔗 Invite a friend
       </button>

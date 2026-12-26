@@ -9,6 +9,7 @@ import { users } from "@/db/schema";
 import { requestOtp, verifyOtp } from "@/lib/auth";
 import { UserError } from "@/lib/errors";
 import * as arcade from "@/lib/arcade";
+import { isArcadeKey } from "@/lib/games/arcade";
 import * as matches from "@/lib/challenges";
 import { endSession, getCurrentUser, requireAdmin, requireUser, startSession } from "@/lib/session";
 import * as tournaments from "@/lib/tournaments";
@@ -217,6 +218,14 @@ export async function submitGameAction(sessionId: string, input: string): Promis
     if (err instanceof UserError) return { error: err.message };
     throw err;
   }
+}
+
+/** A match against the bot (offered when nobody joins "Play online" in time): the score the bot got. Free, nothing staked. */
+export async function botScoreAction(game: string): Promise<{ score: number } | { error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to play" };
+  if (!isArcadeKey(game)) return { error: "Unknown game" };
+  return { score: await arcade.botScore(await getDb(), game) };
 }
 
 // ---------------------------------------------------------------- weekly leaderboards

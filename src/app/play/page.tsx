@@ -60,7 +60,7 @@ export default async function GamesPage() {
       art: k as PosterItem["art"],
       title: POSTER_TITLE[k] ?? g.name,
       name: g.name,
-      sub: live(k) > 0 ? `${live(k)} online now` : k === "duel" ? "2 players on one phone · vs computer" : `${g.stages.length} stages · vs computer`,
+      sub: live(k) > 0 ? `${live(k)} online now` : "Demo · Play online",
       badge,
     };
   };
@@ -85,8 +85,7 @@ export default async function GamesPage() {
               {feature.kicker} <span className="text-gradient">{feature.punch}</span>
             </h1>
             <p className="mt-3 max-w-md text-white/80">
-              {countWord} {SHOWN_GAMES.length === 1 ? "game" : "games"} we built ourselves. Clear a stage to unlock the next, play real people online, and climb the
-              leaderboards.
+              {countWord} {SHOWN_GAMES.length === 1 ? "game" : "games"} we built ourselves. Practise free in Demo, then play real people online for the pot.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link href={`/play/${featuredKey}`} className="btn-primary">{feature.cta}</Link>
@@ -128,9 +127,9 @@ export default async function GamesPage() {
 
       <section className="reveal grid gap-3 text-sm sm:grid-cols-3">
         {[
-          ["🎯", "Stages to clear", "Every game starts easy. Clear a stage to unlock the next, all the way to the hardest."],
-          ["⚡", "Play people online", `Press Play online in any game to get matched in seconds.${total > 0 ? ` ${total} playing right now.` : ""}`],
-          ["🏆", "Weekly leaderboards", "Play every level of a game against the clock and top the week's board."],
+          ["🎮", "Demo", "Practise any game for free, as often as you like. Nothing to win or lose."],
+          ["⚡", "Play", `Pick an entry and get matched with a real person in seconds. Winner takes the pot.${total > 0 ? ` ${total} playing right now.` : ""}`],
+          ["🤖", "Never stuck waiting", "If nobody turns up, play the bot instead, for free."],
         ].map(([icon, title, text]) => (
           <div key={title} className="rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] p-4">
             <p className="text-2xl" aria-hidden>{icon}</p>

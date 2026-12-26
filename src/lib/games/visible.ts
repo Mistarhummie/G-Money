@@ -13,3 +13,9 @@ export function isShownGame(key: string): boolean {
 
 /** Our own games that are shown, in the SHOWN_GAMES order. */
 export const SHOWN_ARCADE_KEYS: ArcadeKey[] = SHOWN_GAMES.filter((k): k is ArcadeKey => (ARCADE_KEYS as readonly string[]).includes(k));
+
+/**
+ * Weekly leaderboards are hidden for now (2026-12-26): each game is just Demo and Play. Their code and data
+ * are kept; set this to true to bring the pages and the menu link back.
+ */
+export const LEADERBOARDS_SHOWN = false;
