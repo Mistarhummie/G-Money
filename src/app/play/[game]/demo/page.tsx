@@ -21,7 +21,6 @@ export default async function DemoPage({ params }: { params: Promise<{ game: str
       <div>
         <Link href={`/play/${key}`} className="text-sm text-white/60 hover:text-white">← {game.name}</Link>
         <h1 className="text-2xl font-bold">{game.name}: Demo</h1>
-        <p className="text-sm text-white/70">Free practice {game.kind === "versus" ? "against the computer" : "on your own"}. Nothing to win or lose.</p>
       </div>
       <GameRunner
         game={key}

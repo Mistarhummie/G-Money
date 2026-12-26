@@ -142,6 +142,7 @@ export function GameRunner({
           </div>
         ) : (
           <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/15 bg-gradient-to-br from-emerald-500/10 via-sky-500/5 to-fuchsia-500/10 p-6 text-center text-white/70">
+            {error && <p className="text-sm text-red-400">{error}</p>}
             {bot && <p className="text-sm">{bot.score != null ? `${bot.name} scored ${bot.score.toLocaleString()} ${scoreLabel}. Beat it!` : `${bot.name} is ready.`}</p>}
             {!(challenge && autoStart) && (
               <button onClick={() => start(stage)} disabled={pending} className="btn-primary px-8 py-3 text-base font-bold">

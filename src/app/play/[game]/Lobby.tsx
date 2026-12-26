@@ -37,7 +37,7 @@ export function StakePicker({
         ))}
       </div>
       <p className="text-xs text-white/60">
-        {value === 0 ? "Just for fun, no entry." : `You each put in KES ${value.toLocaleString()}. Winner gets KES ${prize.toLocaleString()} of test funds.`}
+        {value === 0 ? "Free" : `Win KES ${prize.toLocaleString()}`}
       </p>
     </div>
   );
@@ -113,19 +113,14 @@ export function LiveCount({ waiting, playing, className = "" }: { waiting: numbe
 export function PlayOnline({
   game,
   stage,
-  race,
   signedIn,
   waiting,
   playing,
   staking = null,
-  live = false,
 }: {
   game: string;
   /** The game's one match setup. */
   stage: number;
-  race: boolean;
-  /** Real time, phone against phone (Pistol Duel). */
-  live?: boolean;
   signedIn: boolean;
   waiting: number;
   playing: number;
@@ -149,14 +144,7 @@ export function PlayOnline({
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">⚡ Play</h2>
-          <p className="text-xs text-white/60">
-            {live
-              ? "Duel a real person live, each on your own phone."
-              : race
-                ? "Race a real person on the same game. Higher score wins."
-                : "Play a real person, move by move, live."}
-            {staking ? " Winner takes the pot." : " Free to play."}
-          </p>
+          <p className="text-xs text-white/60">{staking ? "Real player · winner takes the pot" : "Real player · free"}</p>
         </div>
         <LiveCount waiting={waiting} playing={playing} className="shrink-0 text-xs text-white/70" />
       </div>

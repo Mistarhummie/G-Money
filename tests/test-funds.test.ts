@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPgliteDb, type Db } from "@/db";
 import { users, type User } from "@/db/schema";
 import { acceptChallenge, cancelChallenge, createChallenge, getChallenge, playMove, prizeFor, quickMatch, resign } from "@/lib/challenges";
+import { botScore } from "@/lib/arcade";
 import { accountBalance, ensureTestFunds, joinWithUsername, walletHistory, walletOf } from "@/lib/wallet";
 
 let db: Db;
@@ -135,5 +136,17 @@ describe("staked matches", () => {
     expect(r.matched).toBe(true);
     expect(r.challenge.stakeKes).toBe(500);
     expect([await balance(a), await balance(c)]).toEqual([49_500, 49_500]);
+  });
+
+  it("needs an entry for online matches on the test site, and offering the bot takes nothing", async () => {
+    const a = await joinWithUsername(db, "lima");
+    await expect(quickMatch(db, a, { game: "blocks", stake: 0 }, T0)).rejects.toThrow("entry amount");
+    const waiting = await quickMatch(db, a, { game: "blocks", stake: 1000 }, T0);
+    expect(waiting.matched).toBe(false);
+    // Nothing moves until someone joins, so leaving for the bot keeps the whole balance.
+    await cancelChallenge(db, a, waiting.challenge.id);
+    expect(await balance(a)).toBe(50_000);
+    const score = await botScore(db, "blocks");
+    expect(score).toBeGreaterThan(0);
   });
 });
