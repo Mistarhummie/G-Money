@@ -1,15 +1,17 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Card, kes } from "@/components/ui";
 import { POSTER_ART } from "@/components/posters/art";
 import { getDb } from "@/db";
 import { ARCADE } from "@/lib/games/arcade";
-import { SHOWN_ARCADE_KEYS } from "@/lib/games/visible";
+import { SHOWN_ARCADE_KEYS, LEADERBOARDS_SHOWN } from "@/lib/games/visible";
 import { FIRST_RUN_KES, previousWeek, REPLAY_KES, weekBounds, weekLabel, weekOf, WEEKLY_FEE_PERCENT, WEEKLY_SPLIT } from "@/lib/games/weekly-rules";
 import { settleDueWeeks, weeklyBoard, weeklyPaid, weekPot, weeksSettled } from "@/lib/weekly";
 
 export const dynamic = "force-dynamic";
 
 export default async function LeaderboardsPage() {
+  if (!LEADERBOARDS_SHOWN) notFound();
   const db = await getDb();
   const now = new Date();
   await settleDueWeeks(db, now).catch((err) => console.error("weekly payout failed", err));

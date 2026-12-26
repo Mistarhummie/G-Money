@@ -4,7 +4,7 @@ import { Card, kes } from "@/components/ui";
 import { getDb } from "@/db";
 import { kindOf } from "@/lib/challenges";
 import { ARCADE, isArcadeKey } from "@/lib/games/arcade";
-import { isShownGame } from "@/lib/games/visible";
+import { isShownGame, LEADERBOARDS_SHOWN } from "@/lib/games/visible";
 import {
   FIRST_RUN_KES,
   levelLimitMs,
@@ -29,6 +29,7 @@ const PLACE = ["🥇", "🥈", "🥉"];
 const mins = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round((ms / 60_000) * 10) / 10} min`);
 
 export default async function GameLeaderboardPage({ params }: { params: Promise<{ game: string }> }) {
+  if (!LEADERBOARDS_SHOWN) notFound();
   const { game: key } = await params;
   if (!isArcadeKey(key) || !isShownGame(key)) notFound();
   const game = ARCADE[key];

@@ -1,3 +1,4 @@
+import { LEADERBOARDS_SHOWN } from "@/lib/games/visible";
 import type { Metadata, Viewport } from "next";
 import { Inter, Nunito } from "next/font/google";
 import Image from "next/image";
@@ -53,7 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <NavLink href="/">Shop</NavLink>
             <NavLink href="/tournaments">Tournaments</NavLink>
             <NavLink href="/play">Games</NavLink>
-            <NavLink href="/leaderboards">Leaderboards</NavLink>
+            {LEADERBOARDS_SHOWN && <NavLink href="/leaderboards">Leaderboards</NavLink>}
             {waiting?.href && (
               <Link
                 href={waiting.href}

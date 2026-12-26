@@ -11,11 +11,13 @@ import {
   resignAction,
 } from "@/app/actions";
 import { GameFrame, useGameFx } from "@/components/games/fx/GameFx";
+import { exitFullscreen, FULLSCREEN_LAYER, useFullscreen } from "@/components/games/fx/fullscreen";
+import { BOT_NAME, BOT_OFFER_MS } from "@/lib/games/match-setup";
 import { HowToPlay } from "@/components/games/guide/HowToPlay";
 import { PVP_COMPONENTS } from "@/components/games/pvp/registry";
 import { aspectOf } from "@/components/games/registry";
 import type { ChallengeView } from "@/lib/challenges";
-import type { ArcadeKey, Stage } from "@/lib/games/arcade/types";
+import type { ArcadeKey } from "@/lib/games/arcade/types";
 import { GameRunner } from "@/app/play/[game]/GameRunner";
 import { LiveDuel } from "./LiveDuel";
 
@@ -23,7 +25,6 @@ type Props = {
   initial: ChallengeView;
   game: ArcadeKey;
   name: string;
-  stages: Stage[];
   ranking: "score" | "time";
   scoreLabel: string;
   kind: "solo" | "versus";
@@ -37,7 +38,7 @@ const COUNTDOWN_MS = 4500;
 /** Live progress goes to the server at most this often. */
 const PROGRESS_EVERY_MS = 1500;
 
-export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, kind }: Props) {
+export function MatchClient({ initial, game, name, ranking, scoreLabel, kind }: Props) {
   const router = useRouter();
   const [view, setViewRaw] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -158,24 +159,35 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
   const myTurn = view.status === "active" && view.kind === "turns" && view.mySide === view.turn;
   const shareUrl = typeof window === "undefined" ? "" : `${window.location.origin}/challenge/${view.id}`;
   const iCreated = view.canCancel && view.mySide === null && !view.canAccept;
-  const showRunner = view.kind === "race" && view.mySide !== null && ((view.status === "active" && !view.iStarted) || inRound);
+  // Once your round is in (or the match is over) the board steps aside for both results and "Match again".
+  const showRunner =
+    view.kind === "race" && view.mySide !== null && view.status === "active" && !view.iPlayed && (!view.iStarted || inRound);
+
+  function playBot() {
+    setError(null);
+    startTransition(async () => {
+      const res = await cancelChallengeAction(view.id);
+      if (res.error) return setError(res.error);
+      router.push(`/play/${game}/bot`);
+    });
+  }
 
   const stakeLine =
     view.stakeKes > 0
-      ? `KES ${view.stakeKes.toLocaleString()} each · winner gets KES ${view.prizeKes.toLocaleString()}`
+      ? `KES ${view.stakeKes.toLocaleString()} each · win KES ${view.prizeKes.toLocaleString()}`
       : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <MatchShell name={name}>
       {stakeLine && (
         <div className="rounded-xl border border-mint/30 bg-gradient-to-r from-violet-600/20 to-mint/10 px-3 py-2 text-center text-sm text-white">
-          🎟️ {view.status === "open" ? "Entry" : "Playing for"}: {stakeLine} <span className="text-white/50">(test funds)</span>
+          🎟️ {stakeLine}
         </div>
       )}
       {countdown && countdownLeft != null && <Countdown msLeft={countdownLeft} names={view.names} mySide={view.mySide} />}
 
       {view.status === "open" && view.quick && iCreated && (
-        <Searching waitedMs={serverNow - view.createdAt} stage={view.kind === "race" ? stages[view.stage - 1]?.name : null}>
+        <Searching waitedMs={serverNow - view.createdAt} stakeKes={view.stakeKes} pending={pending} onBot={playBot}>
           <button className="btn-secondary w-full" disabled={pending} onClick={() => act(() => cancelChallengeAction(view.id))}>
             Cancel
           </button>
@@ -249,7 +261,7 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
           {view.kind === "turns" && Board && (
             <GameFrame
               aspect={aspectOf(game)}
-              help={<HowToPlay game={game} name={name} stages={stages} pvp="turns" />}
+              help={<HowToPlay game={game} name={name} pvp="turns" />}
               toolbar={
                 <span className={myTurn ? "text-sm font-semibold text-emerald-300" : "text-sm text-white/60"}>
                   {view.status === "active" ? (myTurn ? "Your move" : `${view.names[view.turn]} to move`) : "Game over"}
@@ -270,7 +282,7 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
           )}
 
           {view.kind === "live" && (
-            <LiveDuel view={view} game={game} name={name} stages={stages} onView={(v) => setView(v)} />
+            <LiveDuel view={view} game={game} name={name} onView={(v) => setView(v)} />
           )}
 
           {view.kind === "race" && <RaceBoard view={view} myLive={myLive} ranking={ranking} scoreLabel={scoreLabel} />}
@@ -279,8 +291,7 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
               game={game}
               name={name}
               pvp="race"
-              stages={stages}
-              unlocked={view.stage}
+              stage={view.stage}
               ranking={ranking}
               scoreLabel={scoreLabel}
               kind={kind}
@@ -327,7 +338,7 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
 
           {view.status === "finished" && view.mySide !== null && view.quick && (
             <button className="btn-primary" disabled={pending} onClick={searchAgain}>
-              {pending ? "Searching…" : "⚡ Play online again"}
+              {pending ? "Searching…" : `⚡ Match again${view.stakeKes ? ` · KES ${view.stakeKes.toLocaleString()}` : ""}`}
             </button>
           )}
 
@@ -345,12 +356,57 @@ export function MatchClient({ initial, game, name, stages, ranking, scoreLabel, 
         </>
       )}
       {error && <p className="text-center text-sm text-red-400">{error}</p>}
+    </MatchShell>
+  );
+}
+
+/**
+ * The match page's content. In full screen it fills the screen too, so the waiting screen, the result and
+ * "Match again" stay in full screen between matches; a game board in play covers it.
+ */
+function MatchShell({ name, children }: { name: string; children: React.ReactNode }) {
+  const fullscreen = useFullscreen();
+  // The same elements either way, only the classes change: switching must not restart a game in play.
+  return (
+    <div
+      className={
+        fullscreen
+          ? `${FULLSCREEN_LAYER} z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]`
+          : ""
+      }
+    >
+      <div className={fullscreen ? "mb-2 flex items-center justify-between gap-2" : "hidden"}>
+        <span className="truncate font-semibold">{name}</span>
+        <button
+          type="button"
+          onClick={() => void exitFullscreen()}
+          className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-white/80 hover:bg-white/10"
+        >
+          ✕ Exit
+        </button>
+      </div>
+      <div className={fullscreen ? "mx-auto my-auto flex w-full max-w-lg flex-col gap-4" : "flex flex-col gap-4"}>{children}</div>
     </div>
   );
 }
 
 /** The waiting screen of "Play online": a pulsing search and how long it has been. */
-function Searching({ waitedMs, stage, children }: { waitedMs: number; stage: string | null; children: React.ReactNode }) {
+function Searching({
+  waitedMs,
+  stakeKes,
+  pending,
+  onBot,
+  children,
+}: {
+  waitedMs: number;
+  stakeKes: number;
+  pending: boolean;
+  onBot: () => void;
+  children: React.ReactNode;
+}) {
+  // Offer the bot after BOT_OFFER_MS of waiting, and again after each further BOT_OFFER_MS if declined.
+  const [declinedAt, setDeclinedAt] = useState<number | null>(null);
+  const offer = waitedMs >= (declinedAt ?? 0) + BOT_OFFER_MS;
   const s = Math.max(0, Math.floor(waitedMs / 1000));
   const waited = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   return (
@@ -378,11 +434,32 @@ function Searching({ waitedMs, stage, children }: { waitedMs: number; stage: str
           Looking for an opponent…
         </p>
         <p className="text-sm text-white/60">
-          {stage ? `Stage: ${stage} · ` : ""}waiting <span className="font-mono text-white/80">{waited}</span>
+          waiting <span className="font-mono text-white/80">{waited}</span>
         </p>
-        <p className="mt-1 text-xs text-white/50">Keep this page open. The game starts as soon as someone joins.</p>
       </div>
-      <div className="w-full max-w-xs">{children}</div>
+      <div className="flex w-full max-w-xs flex-col gap-2">
+        <button type="button" className="btn-secondary w-full" disabled={pending} onClick={onBot}>
+          🤖 Play {BOT_NAME} instead (free)
+        </button>
+        {children}
+      </div>
+      {offer && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Play the bot?">
+          <div className="flex w-full max-w-sm animate-pop flex-col gap-3 rounded-3xl border border-white/10 bg-gradient-to-b from-[#16123a] to-[#0b1020] p-5 text-center shadow-2xl">
+            <p className="text-4xl" aria-hidden>🤖</p>
+            <p className="text-lg font-bold">Nobody&apos;s free right now</p>
+            <p className="text-sm text-white/70">
+              Play {BOT_NAME} instead? It&apos;s free{stakeKes > 0 ? `, your KES ${stakeKes.toLocaleString()} stays in your wallet` : ""}.
+            </p>
+            <button type="button" className="btn-primary py-3 text-base font-bold" disabled={pending} onClick={onBot}>
+              {pending ? "Loading…" : `Play ${BOT_NAME}`}
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setDeclinedAt(waitedMs)}>
+              Keep waiting
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -393,7 +470,7 @@ function Countdown({ msLeft, names, mySide }: { msLeft: number; names: [string, 
   const text = n > 3 ? "Ready?" : String(Math.max(1, n));
   const opponent = mySide === null ? null : names[mySide === 0 ? 1 : 0];
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-sm" role="status">
+    <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-black/70 backdrop-blur-sm" role="status">
       <style>{`@keyframes gm-count { 0% { transform: scale(1.8); opacity: 0 } 25% { transform: scale(1); opacity: 1 } 85% { opacity: 1 } 100% { transform: scale(.8); opacity: 0 } }`}</style>
       {opponent && <p className="text-sm uppercase tracking-widest text-emerald-300">vs {opponent}</p>}
       <div key={text} className="text-7xl font-black text-white drop-shadow-lg" style={{ animation: "gm-count 1s ease-out both" }}>

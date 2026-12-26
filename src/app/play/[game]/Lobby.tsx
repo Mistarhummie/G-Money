@@ -37,7 +37,7 @@ export function StakePicker({
         ))}
       </div>
       <p className="text-xs text-white/60">
-        {value === 0 ? "Just for fun, no entry." : `You each put in KES ${value.toLocaleString()}. Winner gets KES ${prize.toLocaleString()} of test funds.`}
+        {value === 0 ? "Free" : `Win KES ${prize.toLocaleString()}`}
       </p>
     </div>
   );
@@ -106,41 +106,35 @@ export function LiveCount({ waiting, playing, className = "" }: { waiting: numbe
 }
 
 /**
- * "Play online": pairs you with someone waiting for this game right now (same stage for races),
- * or puts you on the waiting screen until someone joins.
+ * "Play": pairs you with someone waiting for this game right now at the same entry, or puts you on the
+ * waiting screen until someone joins (and offers the bot if nobody does). On the test site every online
+ * match is for an entry; where stakes are switched off it is free.
  */
 export function PlayOnline({
   game,
-  stages,
-  race,
+  stage,
   signedIn,
   waiting,
   playing,
-  waitingByStage,
   staking = null,
-  live = false,
 }: {
   game: string;
-  stages: Stage[];
-  race: boolean;
-  /** Real time, phone against phone (Pistol Duel). */
-  live?: boolean;
+  /** The game's one match setup. */
+  stage: number;
   signedIn: boolean;
   waiting: number;
   playing: number;
-  waitingByStage: Record<number, number>;
   staking?: StakeOptions;
 }) {
-  const [stake, setStake] = useState(0);
-  const busiest = Object.entries(waitingByStage).sort((a, b) => b[1] - a[1])[0];
-  const [stage, setStage] = useState(busiest ? Number(busiest[0]) : 1);
+  const entries = staking ? staking.stakes.filter((s) => s > 0) : [];
+  const [stake, setStake] = useState(entries[0] ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function go() {
     setError(null);
     startTransition(async () => {
-      const res = await quickMatchAction(game, race ? stage : 1, stake);
+      const res = await quickMatchAction(game, stage, stake);
       if (res?.error) setError(res.error);
     });
   }
@@ -149,49 +143,19 @@ export function PlayOnline({
     <div className="flex flex-col gap-3 rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-500/15 via-sky-500/10 to-fuchsia-500/10 p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-semibold">Play online</h2>
-          <p className="text-xs text-white/60">
-            {live
-              ? "Duel a real person live, each on your own phone."
-              : race
-                ? "Race a real person on the same board, live."
-                : "Play a real person, move by move, live."}
-          </p>
+          <h2 className="text-lg font-bold">⚡ Play</h2>
+          <p className="text-xs text-white/60">{staking ? "Real player · winner takes the pot" : "Real player · free"}</p>
         </div>
         <LiveCount waiting={waiting} playing={playing} className="shrink-0 text-xs text-white/70" />
       </div>
-      {race && (
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Stage">
-          {stages.map((s, i) => {
-            const n = i + 1;
-            const w = waitingByStage[n] ?? 0;
-            return (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={stage === n}
-                onClick={() => setStage(n)}
-                className={`rounded-full border px-2.5 py-1 text-xs ${stage === n ? "border-emerald-400 bg-emerald-500/20" : "border-white/15"}`}
-                title={s.goal}
-              >
-                {n}. {s.name}
-                {w > 0 && <span className="ml-1 rounded-full bg-emerald-400 px-1.5 font-semibold text-emerald-950">{w}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {staking && <StakePicker stakes={staking.stakes} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
+      {staking && <StakePicker stakes={entries} value={stake} onChange={setStake} feePercent={staking.feePercent} />}
       {signedIn ? (
         <button type="button" onClick={go} disabled={pending} className="btn-primary py-3 text-base font-bold">
-          {pending
-            ? "Finding a player…"
-            : `⚡ Play online${race ? ` · stage ${stage}` : ""}${stake ? ` · KES ${stake.toLocaleString()}` : ""}`}
+          {pending ? "Finding a player…" : `Play${stake ? ` · KES ${stake.toLocaleString()}` : " online"}`}
         </button>
       ) : (
         <Link href={`/login?next=/play/${game}`} className="btn-primary py-3 text-center text-base font-bold">
-          Sign in to play online
+          Sign in to play
         </Link>
       )}
       {error && <p className="text-center text-sm text-red-400">{error}</p>}
